@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { skinTexture, bumpNoise, shade, glowTexture } from './textures.js';
 
-const sphere = new THREE.SphereGeometry(1, 40, 28);
-const sphereLo = new THREE.SphereGeometry(1, 20, 14);
+const sphere = new THREE.SphereGeometry(1, 30, 20);
+const sphereLo = new THREE.SphereGeometry(1, 16, 10);
 let glowTex;
 export function glow() {
   return glowTex || (glowTex = glowTexture());
@@ -35,8 +35,9 @@ export function makeFrog(f, seed = 1) {
     bumpScale: f.warty ? 2.2 : 0.6,
     sheen: 0.3,
     sheenColor: new THREE.Color(shade(f.skin, 60)),
-    transmission: f.glass ? 0.25 : 0,
-    thickness: f.glass ? 1.2 : 0,
+    // ếch thủy tinh: giả độ trong bằng ánh phát nhẹ, không dùng transmission vì nó vẽ lại cả cảnh thêm một lần
+    emissive: f.glass ? new THREE.Color(shade(f.skin, 40)) : new THREE.Color(0x000000),
+    emissiveIntensity: f.glass ? 0.18 : 0,
   });
   const belly = new THREE.MeshPhysicalMaterial({ color: f.belly, roughness: 0.5, clearcoat: 0.4 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1b140e, roughness: 0.4 });

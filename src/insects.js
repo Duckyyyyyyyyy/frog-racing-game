@@ -101,8 +101,16 @@ export class Insects {
   }
 
   render(dt, time) {
+    const cam = this.g.camera.position;
     for (const b of this.list) {
       if (!b.alive) continue;
+      // ở xa thì không vẽ (côn trùng rất nhỏ, khuất trong sương)
+      const far = (b.x - cam.x) ** 2 + (b.z - cam.z) ** 2 > 85 * 85;
+      if (far !== b.far) {
+        b.far = far;
+        b.vis.group.traverse((o) => o.layers.set(far ? 1 : 0));
+      }
+      if (far) continue;
       b.vis.group.position.set(b.x, b.y, b.z);
       const flap = Math.sin(time * 60 + b.ph * 10) * 0.9;
       b.vis.wings[0].rotation.z = flap;

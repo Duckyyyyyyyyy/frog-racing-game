@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeSiblings } from './merge.js';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -14,8 +15,7 @@ export const SUN_DIR = new THREE.Vector3();
 
 export function buildWorld(scene, renderer, track, quality) {
   const R = rnd(2024);
-  const world = { update: () => {}, padMeshes: [] };
-  const hiQ = quality === 'high';
+  const world = { update: () => {}, padMeshes: [], veg: [], flat: [], level: null };
 
   // ---------- Bầu trời, mặt trời lúc bình minh ----------
   const sky = new Sky();
@@ -50,8 +50,8 @@ export function buildWorld(scene, renderer, track, quality) {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffc89a, 2.6);
   sun.castShadow = true;
-  const S = hiQ ? 70 : 50;
-  sun.shadow.mapSize.set(hiQ ? 2048 : 1024, hiQ ? 2048 : 1024);
+  const S = 55;
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = -S;
   sun.shadow.camera.right = S;
   sun.shadow.camera.top = S;
@@ -70,12 +70,24 @@ export function buildWorld(scene, renderer, track, quality) {
 
   // ---------- Mặt nước ----------
   const wn = waterNormals(256);
-  let water;
   const waterGeo = new THREE.PlaneGeometry(5000, 5000);
-  if (hiQ) {
-    water = new Water(waterGeo, {
-      textureWidth: 1024,
-      textureHeight: 1024,
+  const wnLo = wn.clone();
+  wnLo.wrapS = wnLo.wrapT = THREE.RepeatWrapping;
+  wnLo.repeat.set(300, 300);
+  wnLo.needsUpdate = true;
+  const waterLo = new THREE.Mesh(
+    waterGeo,
+    new THREE.MeshStandardMaterial({ color: 0x3a463c, roughness: 0.06, metalness: 0.35, normalMap: wnLo, normalScale: new THREE.Vector2(0.35, 0.35) })
+  );
+  waterLo.rotation.x = -Math.PI / 2;
+  waterLo.receiveShadow = true;
+  scene.add(waterLo);
+  let waterHi = null;
+  // mặt nước phản chiếu thật chỉ tạo khi dùng mức Cao
+  function makeWaterHi() {
+    const w = new Water(waterGeo, {
+      textureWidth: 512,
+      textureHeight: 512,
       waterNormals: wn,
       sunDirection: SUN_DIR.clone(),
       sunColor: 0xffd2a8,
@@ -84,19 +96,23 @@ export function buildWorld(scene, renderer, track, quality) {
       fog: true,
       alpha: 1,
     });
-    water.material.uniforms.size.value = 6;
-  } else {
-    wn.repeat.set(300, 300);
-    water = new THREE.Mesh(
-      waterGeo,
-      new THREE.MeshStandardMaterial({ color: 0x3a463c, roughness: 0.06, metalness: 0.35, normalMap: wn, normalScale: new THREE.Vector2(0.35, 0.35) })
-    );
+    w.material.uniforms.size.value = 6;
+    w.rotation.x = -Math.PI / 2;
+    // trong ảnh phản chiếu bỏ những thứ nằm sát mặt nước (không thấy được trong gương)
+    const orig = w.onBeforeRender.bind(w);
+    w.onBeforeRender = (...args) => {
+      const saved = [];
+      for (const o of world.flat) { saved.push(o.visible); o.visible = false; }
+      for (const v of world.veg) if (v.flat) { saved.push(v.mesh.visible); v.mesh.visible = false; }
+      orig(...args);
+      let k = 0;
+      for (const o of world.flat) o.visible = saved[k++];
+      for (const v of world.veg) if (v.flat) v.mesh.visible = saved[k++];
+    };
+    scene.add(w);
+    return w;
   }
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = 0;
-  water.receiveShadow = !hiQ;
-  scene.add(water);
-  world.water = water;
+  world.water = waterLo;
 
   // Đáy đầm (nhìn thấy qua chỗ nước nông quanh bờ)
   // ---------- Đường đất và bờ cỏ ----------
@@ -162,6 +178,7 @@ export function buildWorld(scene, renderer, track, quality) {
   const road = new THREE.Mesh(roadGeo, roadMat);
   road.receiveShadow = true;
   scene.add(road);
+  world.flat.push(road);
   for (const side of [-1, 1]) {
     const ds = side > 0 ? bankD : bankD.map((d) => -d).reverse();
     const g = ribbon(
@@ -177,6 +194,7 @@ export function buildWorld(scene, renderer, track, quality) {
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: grass, vertexColors: true, roughness: 0.9 }));
     m.receiveShadow = true;
     scene.add(m);
+    world.flat.push(m);
   }
 
   // Bùn
@@ -204,6 +222,7 @@ export function buildWorld(scene, renderer, track, quality) {
     const mm = new THREE.Mesh(g, mudMat);
     mm.receiveShadow = true;
     scene.add(mm);
+    world.flat.push(mm);
   }
 
   // ---------- Vạch xuất phát và cổng chào ----------
@@ -347,11 +366,35 @@ export function buildWorld(scene, renderer, track, quality) {
   }
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
+  // Rải vật thể theo ô lưới để máy chỉ vẽ những ô trong tầm nhìn và trong khoảng cách cho phép
+  const CELL = 110;
+  function scatter(geo, mat, items, kind, opts = {}) {
+    const cells = new Map();
+    const v = new THREE.Vector3();
+    for (const it of items) {
+      v.setFromMatrixPosition(it.m);
+      const key = Math.floor(v.x / CELL) + ',' + Math.floor(v.z / CELL);
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(it);
+    }
+    for (const [key, arr] of cells) {
+      for (let k = arr.length - 1; k > 0; k--) { const j = Math.floor(R() * (k + 1)); [arr[k], arr[j]] = [arr[j], arr[k]]; }
+      const im = new THREE.InstancedMesh(geo, mat, arr.length);
+      arr.forEach((it, k) => { im.setMatrixAt(k, it.m); if (it.c) im.setColorAt(k, it.c); });
+      im.computeBoundingSphere();
+      im.receiveShadow = !!opts.receive;
+      im.castShadow = false;
+      scene.add(im);
+      const [cx, cz] = key.split(',').map(Number);
+      world.veg.push({ mesh: im, full: arr.length, x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, kind, flat: !!opts.flat });
+    }
+  }
+  const take = () => { dummy.updateMatrix(); return dummy.matrix.clone(); };
   // lá súng/lá sen trôi
   const lilyGeo = new THREE.CircleGeometry(1, 20, 0.3, Math.PI * 2 - 0.6);
   lilyGeo.rotateX(-Math.PI / 2);
-  const lilyCount = hiQ ? 2600 : 1300;
-  const lily = new THREE.InstancedMesh(lilyGeo, new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }), lilyCount);
+  const lilyCount = 2600;
+  const lilyItems = [];
   const lilyPos = [];
   let n = 0;
   const bx0 = -420, bx1 = 470, bz0 = -330, bz1 = 70;
@@ -367,19 +410,16 @@ export function buildWorld(scene, renderer, track, quality) {
       dummy.position.set(x, 0.03 + R() * 0.02, z);
       dummy.rotation.set(0, R() * 6.28, 0);
       dummy.scale.set(s, 1, s);
-      dummy.updateMatrix();
-      lily.setMatrixAt(n, dummy.matrix);
       color.setHSL(0.26 + R() * 0.06, 0.45 + R() * 0.2, 0.22 + R() * 0.12);
-      lily.setColorAt(n, color);
+      lilyItems.push({ m: take(), c: color.clone() });
       lilyPos.push([x, z, s]);
       n++;
     }
   }
-  lily.receiveShadow = true;
-  scene.add(lily);
+  scatter(lilyGeo, new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }), lilyItems, 'lily', { receive: true, flat: true });
 
   // hoa sen hồng
-  const petal = new THREE.SphereGeometry(1, 10, 8);
+  const petal = new THREE.SphereGeometry(1, 7, 5);
   const petals = [];
   for (let ring = 0; ring < 3; ring++) {
     const cnt = [5, 7, 9][ring];
@@ -395,20 +435,17 @@ export function buildWorld(scene, renderer, track, quality) {
   const core = new THREE.CylinderGeometry(0.1, 0.08, 0.12, 10);
   core.translate(0, 0.1, 0);
   const lotusGeo = mergeGeometries([...petals.map((p) => { p.deleteAttribute('uv'); return p; }), (() => { core.deleteAttribute('uv'); return core; })()]);
-  const lotusN = hiQ ? 260 : 140;
-  const lotus = new THREE.InstancedMesh(lotusGeo, new THREE.MeshPhysicalMaterial({ color: 0xf6a0bf, roughness: 0.45, sheen: 0.6, sheenColor: new THREE.Color(0xffffff), emissive: 0x401020, emissiveIntensity: 0.2 }), lotusN);
+  const lotusN = 260;
+  const lotusItems = [];
   for (let k = 0; k < lotusN; k++) {
     const [x, z, s] = lilyPos[Math.floor(R() * lilyPos.length)];
     dummy.position.set(x, 0.25 + R() * 0.5, z);
     dummy.rotation.set(0, R() * 6.28, 0);
     dummy.scale.setScalar(1.2 + R() * 1.1);
-    dummy.updateMatrix();
-    lotus.setMatrixAt(k, dummy.matrix);
     color.setHSL(0.93 + R() * 0.05, 0.7, 0.72 + R() * 0.1);
-    lotus.setColorAt(k, color);
+    lotusItems.push({ m: take(), c: color.clone() });
   }
-  lotus.castShadow = true;
-  scene.add(lotus);
+  scatter(lotusGeo, new THREE.MeshStandardMaterial({ color: 0xf6a0bf, roughness: 0.45, emissive: 0x401020, emissiveIntensity: 0.25 }), lotusItems, 'lotus');
   // hoa sen lớn ở hai bên đường tắt cho người chơi nhìn thấy
   // bồn bông cỏ nến (cattail)
   const stalk = new THREE.CylinderGeometry(0.025, 0.035, 2.2, 5);
@@ -436,8 +473,8 @@ export function buildWorld(scene, renderer, track, quality) {
     colorize(leafB, [0.4, 0.55, 0.22]),
     colorize(leafC, [0.46, 0.55, 0.25]),
   ]);
-  const ctN = hiQ ? 1600 : 800;
-  const cattail = new THREE.InstancedMesh(cattailGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), ctN);
+  const ctN = 1600;
+  const ctItems = [];
   for (let k = 0; k < ctN; k++) {
     let i = Math.floor(R() * N);
     // không mọc ở chỗ ra vào đường tắt
@@ -451,12 +488,10 @@ export function buildWorld(scene, renderer, track, quality) {
     if (t > -4 && t < cc.len + 4 && Math.abs((p.x - cc.ax) * -cc.uz + (p.z - cc.az) * cc.ux) < 6) skip = true;
     dummy.position.set(p.x, -0.4, p.z);
     dummy.rotation.set((R() - 0.5) * 0.2, R() * 6.28, (R() - 0.5) * 0.2);
-    dummy.scale.setScalar(skip ? 0 : 0.8 + R() * 0.7);
-    dummy.updateMatrix();
-    cattail.setMatrixAt(k, dummy.matrix);
+    dummy.scale.setScalar(0.8 + R() * 0.7);
+    if (!skip) ctItems.push({ m: take() });
   }
-  cattail.castShadow = true;
-  scene.add(cattail);
+  scatter(cattailGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), ctItems, 'cattail');
 
   // bụi cỏ trên lề
   const blade = new THREE.ConeGeometry(0.05, 0.7, 3, 1);
@@ -471,8 +506,8 @@ export function buildWorld(scene, renderer, track, quality) {
     blades.push(colorize(b, [0.42 + R() * 0.1, 0.55 + R() * 0.1, 0.22]));
   }
   const tuftGeo = mergeGeometries(blades);
-  const tfN = hiQ ? 2600 : 1200;
-  const tuft = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), tfN);
+  const tfN = 2600;
+  const tfItems = [];
   const tmp = {};
   for (let k = 0; k < tfN; k++) {
     const i = Math.floor(R() * N);
@@ -483,12 +518,10 @@ export function buildWorld(scene, renderer, track, quality) {
     dummy.position.set(p.x, tmp.h - 0.02, p.z);
     dummy.rotation.set(0, R() * 6.28, 0);
     dummy.scale.setScalar(0.7 + R() * 0.9);
-    dummy.updateMatrix();
-    tuft.setMatrixAt(k, dummy.matrix);
     color.setHSL(0.2 + R() * 0.08, 0.4, 0.75 + R() * 0.3);
-    tuft.setColorAt(k, color);
+    tfItems.push({ m: take(), c: color.clone() });
   }
-  scene.add(tuft);
+  scatter(tuftGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), tfItems, 'tuft', { flat: true });
 
   // ---------- Đảo nhỏ, dừa, tre ----------
   const islandMat = new THREE.MeshStandardMaterial({ map: grass, color: 0xbfc79a, roughness: 0.9 });
@@ -536,18 +569,14 @@ export function buildWorld(scene, renderer, track, quality) {
   palmVariants.forEach(([trunkG, frondG], vi) => {
     const list = palmsByVar[vi];
     if (!list.length) return;
-    const t = new THREE.InstancedMesh(trunkG, trunkMat, list.length);
-    const f = new THREE.InstancedMesh(frondG, frondMat, list.length);
-    list.forEach(([x, y, z, ry, s], k) => {
+    const items = list.map(([x, y, z, ry, s]) => {
       dummy.position.set(x, y, z);
       dummy.rotation.set(0, ry, 0);
       dummy.scale.setScalar(s);
-      dummy.updateMatrix();
-      t.setMatrixAt(k, dummy.matrix);
-      f.setMatrixAt(k, dummy.matrix);
+      return { m: take() };
     });
-    t.castShadow = f.castShadow = true;
-    scene.add(t, f);
+    scatter(trunkG, trunkMat, items, 'palm');
+    scatter(frondG, frondMat, items, 'palm');
   });
   // bụi tre trên đảo
   const bambooGeo = (() => {
@@ -569,16 +598,13 @@ export function buildWorld(scene, renderer, track, quality) {
   })();
   const bambooSpots = [];
   for (const [x, z, r] of islands) for (let k = 0; k < Math.round(r / 9); k++) { const a = R() * 6.28, rr = R() * r * 0.5; bambooSpots.push([x + Math.cos(a) * rr, z + Math.sin(a) * rr]); }
-  const bambooI = new THREE.InstancedMesh(bambooGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), bambooSpots.length);
-  bambooSpots.forEach(([x, z], k) => {
+  const bambooItems = bambooSpots.map(([x, z]) => {
     dummy.position.set(x, 0.4, z);
     dummy.rotation.set(0, R() * 6, 0);
     dummy.scale.setScalar(0.8 + R() * 0.6);
-    dummy.updateMatrix();
-    bambooI.setMatrixAt(k, dummy.matrix);
+    return { m: take() };
   });
-  bambooI.castShadow = true;
-  scene.add(bambooI);
+  scatter(bambooGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), bambooItems, 'palm');
 
   // ---------- Đồi xa trong sương ----------
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x6f7550, roughness: 1, flatShading: false });
@@ -608,8 +634,8 @@ export function buildWorld(scene, renderer, track, quality) {
 
   // ---------- Chim bay xa ----------
   world.update = (t, dt) => {
-    if (hiQ) water.material.uniforms.time.value += dt * 0.5;
-    else wn.offset.set(t * 0.004, t * 0.003);
+    if (waterHi && waterHi.visible) waterHi.material.uniforms.time.value += dt * 0.5;
+    else wnLo.offset.set(t * 0.004, t * 0.003);
     for (const pm of world.padMeshes) {
       pm.squash *= Math.exp(-dt * 6);
       pm.g.position.y = PAD_Y - 0.06 + Math.sin(t * 1.6 + pm.p.phase * 3) * 0.04 - pm.squash * 0.25;
@@ -618,5 +644,47 @@ export function buildWorld(scene, renderer, track, quality) {
   world.squashPad = (p) => {
     for (const pm of world.padMeshes) if (pm.p === p) pm.squash = 1;
   };
+  // ---------- Mức đồ họa: đổi ngay, không phải dựng lại thế giới ----------
+  const LEVELS = {
+    low: { dens: { lily: 0.35, lotus: 0.4, cattail: 0.45, tuft: 0.3, palm: 1 }, dist: { lily: 130, lotus: 140, cattail: 150, tuft: 90, palm: 700 }, cast: {}, shadow: 0 },
+    medium: { dens: { lily: 0.7, lotus: 0.7, cattail: 0.75, tuft: 0.6, palm: 1 }, dist: { lily: 220, lotus: 240, cattail: 240, tuft: 150, palm: 900 }, cast: { palm: 1 }, shadow: 1024 },
+    high: { dens: { lily: 1, lotus: 1, cattail: 1, tuft: 1, palm: 1 }, dist: { lily: 380, lotus: 400, cattail: 380, tuft: 230, palm: 1400 }, cast: { palm: 1, cattail: 1, lotus: 1 }, shadow: 2048 },
+  };
+  world.setQuality = (q) => {
+    const L = LEVELS[q];
+    world.level = q;
+    world.L = L;
+    for (const v of world.veg) {
+      v.mesh.count = Math.max(0, Math.round(v.full * L.dens[v.kind]));
+      v.mesh.castShadow = !!L.cast[v.kind];
+    }
+    sun.castShadow = L.shadow > 0;
+    if (L.shadow && sun.shadow.mapSize.x !== L.shadow) {
+      sun.shadow.mapSize.set(L.shadow, L.shadow);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    const sz = q === 'high' ? 60 : 42;
+    const c = sun.shadow.camera;
+    c.left = c.bottom = -sz; c.right = c.top = sz; c.updateProjectionMatrix();
+    if (q === 'high' && !waterHi) waterHi = makeWaterHi();
+    if (waterHi) waterHi.visible = q === 'high';
+    waterLo.visible = q !== 'high';
+    world.water = q === 'high' ? waterHi : waterLo;
+  };
+  // ẩn các ô ở xa camera
+  world.cull = (cam) => {
+    const L = world.L;
+    if (!L) return;
+    for (const v of world.veg) {
+      const dx = v.x - cam.x, dz = v.z - cam.z;
+      const d = Math.sqrt(dx * dx + dz * dz) - CELL * 0.72;
+      v.mesh.visible = d < L.dist[v.kind] && v.mesh.count > 0;
+    }
+  };
+  // gộp các vật trang trí tĩnh cùng chất liệu
+  const keep = new Set([sky, waterLo, ...world.flat]);
+  for (const v of world.veg) keep.add(v.mesh);
+  world.merged = mergeSiblings(scene, keep);
+  world.setQuality(quality);
   return world;
 }

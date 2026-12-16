@@ -15,6 +15,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1a2a2c;font-family:"B
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#16292b;z-index:50;font-size:20px;transition:opacity .4s}
 #loading.hide{opacity:0;pointer-events:none}
+#fps{display:none;position:fixed;left:10px;bottom:10px;z-index:40;font:600 13px "Be Vietnam Pro",sans-serif;padding:4px 10px;border-radius:8px;background:rgba(10,30,32,.78);color:#d8f5a2;pointer-events:none}
+#fps.show{display:block}#fps.mid{color:#ffd166}#fps.bad{color:#ff7a6b}
 #loading .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--lime);margin:0 4px;animation:b 1s infinite}
 #loading .dot:nth-child(2){animation-delay:.15s}#loading .dot:nth-child(3){animation-delay:.3s}
 @keyframes b{50%{transform:translateY(-8px)}}
@@ -137,21 +139,22 @@ body.racing #hud{display:block}
 <body>
 <canvas id="c" tabindex="0"></canvas>
 <div id="hud"></div>
+<div id="fps"></div>
 <div id="loading"><div>Đang dựng Đầm Sen Bình Minh <span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>
 
 <div id="menu" class="overlay show">
   <div class="left">
     <div>
       <h1>Đua Ếch Đầm Lầy</h1>
-      <div class="sub">Bản chơi thử 0.1 · Đường đua Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
+      <div class="sub">Bản chơi thử 0.2 · Đường đua Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
     </div>
     <h3>Chọn ếch</h3>
     <div id="frogs"></div>
     <div class="row">
       <div><h3>Độ khó</h3><div class="seg" id="diff"><button data-v="de">Dễ</button><button data-v="thuong">Thường</button><button data-v="kho">Khó</button></div></div>
-      <div><h3>Đồ họa</h3><div class="seg" id="qual"><button data-v="high">Cao</button><button data-v="low">Thấp</button></div></div>
+      <div><h3>Đồ họa</h3><div class="seg" id="qual"><button data-v="auto">Tự động</button><button data-v="low">Thấp</button><button data-v="medium">Vừa</button><button data-v="high">Cao</button></div></div>
     </div>
-    <div class="row"><button class="btn primary" id="play">Chơi ngay</button><button class="btn" id="mute">Tắt tiếng (M)</button></div>
+    <div class="row"><button class="btn primary" id="play">Chơi ngay</button><button class="btn" id="mute">Tắt tiếng (M)</button><button class="btn fps-btn">Hiện FPS (F)</button></div>
     <div class="note">Chơi bằng bàn phím và chuột. Bấm vào khung game trước để nhận phím.</div>
   </div>
   <div class="right">
@@ -163,12 +166,12 @@ body.racing #hud{display:block}
       <tr><td>Chuột trái</td><td>Phóng lưỡi kéo đối thủ trong nón hồng · bấm đúng lúc lưỡi địch tới để cắn lại</td></tr>
       <tr><td>E / chuột phải</td><td>Dùng vật phẩm · giữ S để bắn ra sau</td></tr>
       <tr><td>R</td><td>Nhìn ra sau</td></tr>
-      <tr><td>Esc / P</td><td>Tạm dừng · M bật, tắt tiếng</td></tr>
+      <tr><td>Esc / P</td><td>Tạm dừng · M bật, tắt tiếng · F hiện FPS</td></tr>
     </table>
   </div>
 </div>
 
-<div id="pause" class="overlay"><div class="card"><h2>Tạm dừng</h2><div class="row"><button class="btn primary" id="p-resume">Tiếp tục</button><button class="btn" id="p-restart">Đua lại</button><button class="btn" id="p-menu">Về menu</button></div></div></div>
+<div id="pause" class="overlay"><div class="card"><h2>Tạm dừng</h2><div class="row"><button class="btn primary" id="p-resume">Tiếp tục</button><button class="btn" id="p-restart">Đua lại</button><button class="btn" id="p-menu">Về menu</button></div><div class="row" style="margin-top:10px"><button class="btn fps-btn">Hiện FPS (F)</button></div></div></div>
 
 <div id="results" class="overlay"><div class="card"><h2 id="r-title">Về đích!</h2><div id="r-sub" class="sub"></div><table id="r-table"></table><div class="row"><button class="btn primary" id="r-again">Đua lại</button><button class="btn" id="r-menu">Về menu</button></div></div></div>
 

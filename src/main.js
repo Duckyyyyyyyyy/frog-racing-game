@@ -15,6 +15,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const GP = [15, 12, 10, 8, 6, 4, 2, 1];
 
+const LEVEL_NAME = { low: 'Thấp', medium: 'Vừa', high: 'Cao' };
+
 class Game {
   constructor() {
     this.canvas = document.getElementById('c');
@@ -24,7 +26,12 @@ class Game {
     this.keys = {};
     this.edges = {};
     this.aimOff = 0;
-    this.cfg = { frog: 0, diff: 'thuong', quality: this.guessQuality() };
+    let saved = null;
+    try { saved = localStorage.getItem('dua-ech-quality'); } catch (e) {}
+    this.cfg = { frog: 0, diff: 'thuong', quality: ['auto', 'low', 'medium', 'high'].includes(saved) ? saved : 'auto' };
+    this.level = this.cfg.quality === 'auto' ? this.guessQuality() : this.cfg.quality;
+    this.auto = { slow: 0, fast: 0, noUp: false, upTried: false, t: 0, frames: 0, hitch: false };
+    this.fpsShow = { on: false, t: 0, frames: 0, value: 0 };
     this.phase = 'menu';
     this.racing = false;
     this.time = 0;
@@ -40,17 +47,106 @@ class Game {
     this.last = performance.now();
     this.acc = 0;
     this.frameTimes = [];
+    this.warmup();
     requestAnimationFrame((t) => this.frame(t));
     document.getElementById('loading').classList.add('hide');
   }
 
+  // Biên dịch sẵn mọi shader khi còn màn hình chờ, tránh giật lúc vật thể đầu tiên xuất hiện
+  warmup() {
+    const hidden = [];
+    this.root.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    try { this.renderer.compile(this.root, this.camera); } catch (e) {}
+    for (const o of hidden) o.visible = false;
+  }
+
   guessQuality() {
-    const mobile = /Mobi|Android/i.test(navigator.userAgent);
-    return mobile ? 'low' : 'high';
+    const mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    if (mobile) return 'low';
+    let gpu = '';
+    try {
+      const gl = document.createElement('canvas').getContext('webgl');
+      const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    } catch (e) {}
+    if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return 'low';
+    if ((navigator.hardwareConcurrency || 8) <= 4) return 'low';
+    // máy bàn: bắt đầu ở mức Vừa, tự nâng lên Cao nếu khung hình dư
+    return 'medium';
+  }
+
+  // Đổi mức đồ họa ngay trong game
+  applyLevel(level, quiet) {
+    const changedShadow = (level === 'low') !== (this.level === 'low') || (level === 'high') !== (this.level === 'high');
+    this.level = level;
+    this.world.setQuality(level);
+    const r = this.renderer;
+    r.shadowMap.enabled = level !== 'low';
+    r.shadowMap.type = level === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    if (changedShadow) this.root.traverse((o) => { const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach((x) => (x.needsUpdate = true)); });
+    const dpr = window.devicePixelRatio || 1;
+    this.maxPR = level === 'low' ? Math.min(dpr, 1) : level === 'medium' ? Math.min(dpr, 1.25) : Math.min(dpr, 1.6);
+    this.minPR = level === 'low' ? 0.6 : level === 'medium' ? 0.7 : 0.85;
+    this.pixelRatio = this.maxPR;
+    this.resize();
+    if (changedShadow) this.warmup();
+    this.frameTimes = [];
+    this.updateQualUI();
+    if (!quiet && this.hud && this.phase !== 'menu') this.hud.flash('Đồ họa: ' + LEVEL_NAME[level]);
+  }
+
+  updateQualUI() {
+    document.querySelectorAll('#qual button').forEach((x) => x.classList.toggle('sel', x.dataset.v === this.cfg.quality));
+    const a = document.querySelector('#qual button[data-v=auto]');
+    if (a) a.textContent = this.cfg.quality === 'auto' ? 'Tự động · ' + LEVEL_NAME[this.level] : 'Tự động';
+  }
+
+  // Tự hạ mức khi khung hình thấp, nâng một lần nếu dư sức
+  autoTick(dt) {
+    const A = this.auto;
+    if (this.phase === 'paused' || document.hidden) { A.t = 0; A.frames = 0; return; }
+    if (dt > 0.25) A.hitch = true;
+    A.t += dt; A.frames++;
+    if (A.t < 2) return;
+    const fps = A.frames / A.t;
+    const hitch = A.hitch;
+    A.t = 0; A.frames = 0; A.hitch = false;
+    if (this.cfg.quality !== 'auto' || hitch) return;
+    A.slow = fps < 42 ? A.slow + 1 : 0;
+    A.fast = fps >= 57 ? A.fast + 1 : 0;
+    const order = ['low', 'medium', 'high'];
+    const k = order.indexOf(this.level);
+    if (k > 0 && ((A.slow >= 2 && this.pixelRatio <= this.minPR + 0.05) || A.slow >= 4)) {
+      A.slow = 0; A.fast = 0; A.noUp = true;
+      this.applyLevel(order[k - 1]);
+    } else if (!A.noUp && !A.upTried && this.level === 'medium' && A.fast >= 3) {
+      A.upTried = true; A.fast = 0;
+      this.applyLevel('high');
+    }
+  }
+
+  fpsTick(dt) {
+    const F = this.fpsShow;
+    F.t += dt; F.frames++;
+    if (F.t < 0.5) return;
+    F.value = Math.round(F.frames / F.t);
+    F.t = 0; F.frames = 0;
+    if (!F.on) return;
+    const el = document.getElementById('fps');
+    el.textContent = `${F.value} FPS · ${LEVEL_NAME[this.level]}${this.cfg.quality === 'auto' ? ' (tự động)' : ''} · độ nét ${Math.round(this.pixelRatio * 100)}%`;
+    el.className = 'show ' + (F.value >= 50 ? 'ok' : F.value >= 30 ? 'mid' : 'bad');
+  }
+
+  toggleFps(on) {
+    const F = this.fpsShow;
+    F.on = on ?? !F.on;
+    document.getElementById('fps').classList.toggle('show', F.on);
+    if (!F.on) document.getElementById('fps').className = '';
+    document.querySelectorAll('.fps-btn').forEach((b) => (b.textContent = F.on ? 'Ẩn FPS (F)' : 'Hiện FPS (F)'));
   }
 
   initRenderer() {
-    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.level !== 'low', powerPreference: 'high-performance' }));
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 0.92;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -64,7 +160,7 @@ class Game {
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.w = w; this.h = h;
-    this.maxPR = Math.min(window.devicePixelRatio || 1, this.cfg && this.cfg.quality === 'low' ? 1 : 1.75);
+    this.maxPR = this.maxPR || 1;
     this.pixelRatio = Math.min(this.pixelRatio || 1, this.maxPR) || 1;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
@@ -79,12 +175,10 @@ class Game {
     this.root = new THREE.Scene();
     this.scene = new THREE.Group();
     this.root.add(this.scene);
-    this.world = buildWorld(this.root, this.renderer, this.track, this.cfg.quality);
+    this.world = buildWorld(this.root, this.renderer, this.track, this.level);
     this.fx = new FX(this.root);
     this.fx.setScale(this.h * this.pixelRatio);
-    this.renderer.shadowMap.enabled = true;
-    this.pixelRatio = this.cfg.quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-    this.resize();
+    this.applyLevel(this.level, true);
   }
 
   // ---------- Dựng một trận đua ----------
@@ -181,6 +275,7 @@ class Game {
     window.addEventListener('keydown', (e) => {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
       if (e.code === 'Escape' || e.code === 'KeyP') { this.togglePause(); return; }
+      if (e.code === 'KeyF') { this.toggleFps(); return; }
       if (e.code === 'KeyM') { this.audio.setMuted(!this.audio.muted); this.hud.flash(this.audio.muted ? 'Đã tắt tiếng' : 'Đã bật tiếng'); return; }
       const k = map[e.code];
       if (!k) return;
@@ -228,6 +323,8 @@ class Game {
     requestAnimationFrame((t) => this.frame(t));
     let dt = (now - this.last) / 1000;
     this.last = now;
+    this.autoTick(dt);
+    this.fpsTick(dt);
     if (dt > 0.1) dt = 0.1;
     this.adaptResolution(dt);
     if (this.phase === 'paused') { this.renderer.render(this.root, this.camera); return; }
@@ -253,6 +350,7 @@ class Game {
     this.updateCamera(dt, alpha);
     this.world.followSun(this.player.root.position);
     if (this.phase !== 'menu') this.hud.update(dt);
+    this.world.cull(this.camera.position);
     this.renderer.render(this.root, this.camera);
   }
 
@@ -262,7 +360,7 @@ class Game {
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
     this.frameTimes = [];
     let pr = this.pixelRatio;
-    if (avg > 1 / 40) pr = Math.max(0.55, pr - 0.15);
+    if (avg > 1 / 40) pr = Math.max(this.minPR, pr - 0.15);
     else if (avg < 1 / 58) pr = Math.min(this.maxPR, pr + 0.1);
     if (Math.abs(pr - this.pixelRatio) > 0.01) {
       this.pixelRatio = pr;
@@ -506,13 +604,12 @@ class Game {
     };
     seg('diff', 'diff');
     seg('qual', 'quality', () => {
-      document.getElementById('loading').classList.remove('hide');
-      setTimeout(() => {
-        this.buildScene();
-        this.newRace();
-        document.getElementById('loading').classList.add('hide');
-      }, 30);
+      try { localStorage.setItem('dua-ech-quality', this.cfg.quality); } catch (e) {}
+      if (this.cfg.quality === 'auto') { Object.assign(this.auto, { slow: 0, fast: 0, noUp: false, upTried: false }); this.updateQualUI(); }
+      else this.applyLevel(this.cfg.quality);
     });
+    this.updateQualUI();
+    document.querySelectorAll('.fps-btn').forEach((b) => (b.onclick = () => this.toggleFps()));
     document.getElementById('play').onclick = () => this.startRace();
     document.getElementById('p-resume').onclick = () => this.togglePause(false);
     document.getElementById('p-restart').onclick = () => this.startRace();

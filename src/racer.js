@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CFG, frogStats } from './config.js';
-import { makeFrog, makeRider } from './models.js';
+import { makeFrog, makeRider, glow } from './models.js';
 import { ROAD_HALF, inRange } from './track.js';
+import { mergeSiblings, collectRefs } from './merge.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -75,8 +76,27 @@ export class Racer {
     this.tongueMesh.visible = false;
     this.tongueTip = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), tmat);
     this.tongueTip.visible = false;
-    // vòng sáng cho người chơi / bóng tròn
-    this.game.scene.add(this.root, this.tongueMesh, this.tongueTip);
+    // bóng tròn dưới chân cho mức đồ họa Thấp (khi tắt bóng đổ thật)
+    const bg = new THREE.CircleGeometry(1.5, 20);
+    bg.rotateX(-Math.PI / 2);
+    this.blob = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ map: glow(), color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }));
+    this.blob.renderOrder = 1;
+    // gộp các mảnh tĩnh cùng chất liệu của ếch và người cưỡi
+    const keep = collectRefs(frog, collectRefs(rider));
+    this.merged = mergeSiblings(this.root, keep);
+    // chi tiết nhỏ: không đổ bóng, và ẩn khi ở xa camera để đỡ lệnh vẽ
+    this.root.updateMatrixWorld(true);
+    this.detail = [];
+    const ws = new THREE.Vector3();
+    this.root.traverse((o) => {
+      if (!o.isMesh) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      o.getWorldScale(ws);
+      const rad = o.geometry.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z);
+      if (rad < 0.3) { o.castShadow = false; this.detail.push(o); }
+    });
+    this.lodFar = false;
+    this.game.scene.add(this.root, this.tongueMesh, this.tongueTip, this.blob);
   }
 
   // điểm miệng trên thế giới (theo vị trí vật lý)
@@ -180,6 +200,7 @@ export class Racer {
     const st = this.st;
     const surf = tr.surface(this.x, this.z, this.hint, this.q);
     this.hint = surf.i;
+    this.groundY = Math.max(surf.h, 0.02);
     const ctrl = this.controllable && g.racing;
     const knocked = this.state === 'knocked';
 
@@ -490,6 +511,21 @@ export class Racer {
     const x = lerp(this.prev.x, this.x, alpha), y = lerp(this.prev.y, this.y, alpha), z = lerp(this.prev.z, this.z, alpha);
     let yaw = this.prev.yaw + (((this.yaw - this.prev.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * alpha;
     this.root.position.set(x, y, z);
+    const cam = this.game.camera.position;
+    const far = (cam.x - x) ** 2 + (cam.z - z) ** 2 > 55 * 55;
+    if (far !== this.lodFar) {
+      this.lodFar = far;
+      for (const o of this.detail) o.layers.set(far ? 1 : 0);
+    }
+    const blobOn = this.game.level === 'low' && this.state !== 'respawn';
+    this.blob.visible = blobOn;
+    if (blobOn) {
+      const gy = this.groundY ?? y;
+      const hgt = Math.max(0, y - gy);
+      this.blob.position.set(x, gy + 0.05, z);
+      this.blob.scale.setScalar(Math.max(0.4, 1 - hgt * 0.12));
+      this.blob.material.opacity = Math.max(0.12, 0.5 - hgt * 0.06);
+    }
     a.driftVis = lerp(a.driftVis, this.drifting ? -this.driftDir * 0.42 : 0, Math.min(1, dt * 8));
     const steer = this.state === 'ride' ? this.input.steer : 0;
     a.lean = lerp(a.lean, steer * Math.min(1, Math.abs(this.speed) / 20) * 0.16, Math.min(1, dt * 6));
