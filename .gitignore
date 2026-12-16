@@ -1,0 +1,15 @@
+# Thư viện cài bằng npm
+node_modules/
+
+# Bản đóng gói (được build lại khi deploy)
+dist/
+
+# Vercel
+.vercel/
+
+# Hệ điều hành / trình soạn thảo
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

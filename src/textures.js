@@ -1,0 +1,249 @@
+import * as THREE from 'three';
+
+function canvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return [c, c.getContext('2d')];
+}
+function rnd(seed) {
+  let s = seed >>> 0 || 1;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+function tex(c, repeat = 1, srgb = true) {
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+// Da ếch: màu nền + đốm + sọc lưng, dùng UV của khối cầu
+export function skinTexture(f, seed = 7) {
+  const [c, g] = canvas(512, 256);
+  const r = rnd(seed);
+  g.fillStyle = f.skin;
+  g.fillRect(0, 0, 512, 256);
+  // sáng dần về phía bụng (v lớn = phía dưới)
+  const grd = g.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, 'rgba(0,0,0,0.18)');
+  grd.addColorStop(0.45, 'rgba(255,255,255,0)');
+  grd.addColorStop(0.8, 'rgba(255,250,210,0.35)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 512, 256);
+  // vân nhỏ
+  for (let i = 0; i < 2500; i++) {
+    g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + r() * 0.05})`;
+    g.fillRect(r() * 512, r() * 256, 2 + r() * 3, 2 + r() * 3);
+  }
+  if (!f.glass) {
+    const n = f.dots ? 70 : f.warty ? 120 : 34;
+    for (let i = 0; i < n; i++) {
+      const x = r() * 512, y = 20 + r() * 150;
+      const rad = f.dots ? 3 + r() * 6 : f.warty ? 3 + r() * 5 : 8 + r() * 16;
+      g.fillStyle = f.spot;
+      g.globalAlpha = f.warty ? 0.55 : 0.85;
+      g.beginPath();
+      if (f.dots || f.warty) g.arc(x, y, rad, 0, Math.PI * 2);
+      else g.ellipse(x, y, rad * (1 + r()), rad * (0.6 + r() * 0.5), r() * 3, 0, Math.PI * 2);
+      g.fill();
+      if (!f.dots && !f.warty) {
+        g.globalAlpha = 0.5;
+        g.strokeStyle = shade(f.spot, -40);
+        g.lineWidth = 2;
+        g.stroke();
+      }
+    }
+    g.globalAlpha = 1;
+  }
+  // sọc sống lưng
+  g.fillStyle = 'rgba(255,255,200,0.10)';
+  g.fillRect(0, 0, 512, 10);
+  return tex(c, 1);
+}
+
+export function bumpNoise(seed = 3, warty = false) {
+  const [c, g] = canvas(256, 128);
+  const r = rnd(seed);
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, 256, 128);
+  const n = warty ? 500 : 180;
+  for (let i = 0; i < n; i++) {
+    const x = r() * 256, y = r() * 128, rad = warty ? 1.5 + r() * 3.5 : 1 + r() * 2;
+    const grd = g.createRadialGradient(x, y, 0, x, y, rad);
+    grd.addColorStop(0, '#ffffff');
+    grd.addColorStop(1, 'rgba(128,128,128,0)');
+    g.fillStyle = grd;
+    g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill();
+  }
+  return tex(c, 1, false);
+}
+
+export function dirtTexture() {
+  const [c, g] = canvas(512, 512);
+  const r = rnd(11);
+  g.fillStyle = '#8a6440';
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 9000; i++) {
+    const v = r();
+    g.fillStyle = v < 0.5 ? `rgba(60,38,20,${0.05 + r() * 0.12})` : `rgba(190,150,105,${0.04 + r() * 0.1})`;
+    const s = 1 + r() * 4;
+    g.fillRect(r() * 512, r() * 512, s, s);
+  }
+  // vết ếch chạy (hai rãnh dọc)
+  for (const x of [150, 362]) {
+    for (let y = 0; y < 512; y += 2) {
+      g.fillStyle = `rgba(70,45,25,${0.10 + r() * 0.08})`;
+      g.fillRect(x + Math.sin(y * 0.05) * 6 - 18, y, 36 + r() * 6, 2);
+    }
+  }
+  // vũng nước nhỏ
+  for (let i = 0; i < 5; i++) {
+    const x = r() * 512, y = r() * 512;
+    const grd = g.createRadialGradient(x, y, 2, x, y, 30 + r() * 30);
+    grd.addColorStop(0, 'rgba(95,70,48,0.55)');
+    grd.addColorStop(1, 'rgba(95,70,48,0)');
+    g.fillStyle = grd;
+    g.fillRect(x - 70, y - 70, 140, 140);
+  }
+  return tex(c, 1);
+}
+
+export function grassTexture() {
+  const [c, g] = canvas(512, 512);
+  const r = rnd(5);
+  g.fillStyle = '#4f7d2c';
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 14000; i++) {
+    const v = r();
+    g.strokeStyle = v < 0.4 ? `rgba(40,70,20,0.35)` : v < 0.8 ? `rgba(110,160,60,0.35)` : 'rgba(170,190,90,0.3)';
+    g.lineWidth = 1 + r();
+    const x = r() * 512, y = r() * 512;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 4, y - 4 - r() * 8); g.stroke();
+  }
+  return tex(c, 1);
+}
+
+export function mudTexture() {
+  const [c, g] = canvas(256, 256);
+  const r = rnd(21);
+  const grd = g.createRadialGradient(128, 128, 20, 128, 128, 128);
+  grd.addColorStop(0, 'rgba(58,38,22,1)');
+  grd.addColorStop(0.75, 'rgba(66,44,26,0.95)');
+  grd.addColorStop(1, 'rgba(66,44,26,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 40; i++) {
+    g.strokeStyle = `rgba(150,120,90,${0.2 + r() * 0.2})`;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(30 + r() * 196, 30 + r() * 196, 3 + r() * 10, 0, Math.PI * 2);
+    g.stroke();
+  }
+  const t = tex(c, 1);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
+// Bản đồ pháp tuyến cho mặt nước, lặp liền mạch
+export function waterNormals(size = 256) {
+  const N = size;
+  const h = new Float32Array(N * N);
+  const r = rnd(99);
+  const waves = [];
+  for (let k = 0; k < 18; k++) {
+    const fx = Math.round((r() - 0.5) * 16), fy = Math.round((r() - 0.5) * 16);
+    if (!fx && !fy) continue;
+    waves.push([fx, fy, r() * 6.28, 1 / Math.hypot(fx, fy)]);
+  }
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      let v = 0;
+      for (const [fx, fy, p, a] of waves) v += a * Math.sin(((fx * x + fy * y) / N) * Math.PI * 2 + p);
+      h[y * N + x] = v;
+    }
+  const data = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const dx = h[y * N + ((x + 1) % N)] - h[y * N + ((x - 1 + N) % N)];
+      const dy = h[((y + 1) % N) * N + x] - h[((y - 1 + N) % N) * N + x];
+      const nx = -dx * 2.2, ny = -dy * 2.2, nz = 1;
+      const l = Math.hypot(nx, ny, nz);
+      const o = (y * N + x) * 4;
+      data[o] = ((nx / l) * 0.5 + 0.5) * 255;
+      data[o + 1] = ((ny / l) * 0.5 + 0.5) * 255;
+      data[o + 2] = ((nz / l) * 0.5 + 0.5) * 255;
+      data[o + 3] = 255;
+    }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+export function glowTexture() {
+  const [c, g] = canvas(64, 64);
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.25, 'rgba(255,255,255,0.6)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function checkerTexture() {
+  const [c, g] = canvas(256, 64);
+  for (let y = 0; y < 4; y++)
+    for (let x = 0; x < 16; x++) {
+      g.fillStyle = (x + y) % 2 ? '#1a1a1a' : '#f2eee4';
+      g.fillRect(x * 16, y * 16, 16, 16);
+    }
+  return tex(c, 1);
+}
+
+export function bannerTexture(text, sub) {
+  const [c, g] = canvas(1024, 192);
+  g.fillStyle = '#b8322a';
+  g.fillRect(0, 0, 1024, 192);
+  g.fillStyle = '#f5c451';
+  g.fillRect(0, 0, 1024, 14);
+  g.fillRect(0, 178, 1024, 14);
+  g.fillStyle = '#fff6e0';
+  g.textAlign = 'center';
+  g.font = '800 84px "Baloo 2", "Be Vietnam Pro", sans-serif';
+  g.fillText(text, 512, 112);
+  if (sub) {
+    g.font = '600 34px "Be Vietnam Pro", sans-serif';
+    g.fillStyle = '#f5c451';
+    g.fillText(sub, 512, 160);
+  }
+  return tex(c, 1);
+}
+
+export function signTexture(lines, bg = '#2d5a2a') {
+  const [c, g] = canvas(256, 160);
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 256, 160);
+  g.strokeStyle = '#f5c451';
+  g.lineWidth = 8;
+  g.strokeRect(6, 6, 244, 148);
+  g.fillStyle = '#fff6e0';
+  g.textAlign = 'center';
+  g.font = '800 40px "Baloo 2", sans-serif';
+  lines.forEach((l, i) => g.fillText(l, 128, 62 + i * 46));
+  return tex(c, 1);
+}
+
+export function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+  const gg = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt));
+  const b = Math.max(0, Math.min(255, (n & 255) + amt));
+  return '#' + ((r << 16) | (gg << 8) | b).toString(16).padStart(6, '0');
+}

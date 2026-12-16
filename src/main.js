@@ -1,0 +1,583 @@
+import * as THREE from 'three';
+import { CFG, FROGS, RIDERS, DIFFICULTY } from './config.js';
+import { Track, ROAD_HALF } from './track.js';
+import { buildWorld } from './world.js';
+import { Racer } from './racer.js';
+import { Combat } from './combat.js';
+import { Insects } from './insects.js';
+import { AIBrain } from './ai.js';
+import { Audio } from './audio.js';
+import { FX } from './fx.js';
+import { HUD, fmtTime } from './hud.js';
+import { makeStork, makeFrog, makeRider } from './models.js';
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const GP = [15, 12, 10, 8, 6, 4, 2, 1];
+
+class Game {
+  constructor() {
+    this.canvas = document.getElementById('c');
+    this.audio = new Audio();
+    this.track = new Track();
+    this.cpS = this.track.checkpoints.map((f) => f * this.track.length);
+    this.keys = {};
+    this.edges = {};
+    this.aimOff = 0;
+    this.cfg = { frog: 0, diff: 'thuong', quality: this.guessQuality() };
+    this.phase = 'menu';
+    this.racing = false;
+    this.time = 0;
+    this.raceTime = 0;
+    this.shakeAmt = 0;
+    this.stats = { hits: {} };
+    this.pixelRatio = 1;
+    this.initRenderer();
+    this.buildScene();
+    this.newRace();
+    this.bindInput();
+    this.bindUI();
+    this.last = performance.now();
+    this.acc = 0;
+    this.frameTimes = [];
+    requestAnimationFrame((t) => this.frame(t));
+    document.getElementById('loading').classList.add('hide');
+  }
+
+  guessQuality() {
+    const mobile = /Mobi|Android/i.test(navigator.userAgent);
+    return mobile ? 'low' : 'high';
+  }
+
+  initRenderer() {
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' }));
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 0.92;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.camera = new THREE.PerspectiveCamera(70, 1, 0.2, 6000);
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    this.w = w; this.h = h;
+    this.maxPR = Math.min(window.devicePixelRatio || 1, this.cfg && this.cfg.quality === 'low' ? 1 : 1.75);
+    this.pixelRatio = Math.min(this.pixelRatio || 1, this.maxPR) || 1;
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (this.fx) this.fx.setScale(h * this.pixelRatio);
+    const s = Math.min(w / 1280, h / 720);
+    document.documentElement.style.setProperty('--ui', String(clamp(s, 0.6, 1.4)));
+  }
+
+  buildScene() {
+    this.root = new THREE.Scene();
+    this.scene = new THREE.Group();
+    this.root.add(this.scene);
+    this.world = buildWorld(this.root, this.renderer, this.track, this.cfg.quality);
+    this.fx = new FX(this.root);
+    this.fx.setScale(this.h * this.pixelRatio);
+    this.renderer.shadowMap.enabled = true;
+    this.pixelRatio = this.cfg.quality === 'low' ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+    this.resize();
+  }
+
+  // ---------- Dựng một trận đua ----------
+  newRace() {
+    if (this.combat) this.combat.clear();
+    this.root.remove(this.scene);
+    this.scene = new THREE.Group();
+    this.root.add(this.scene);
+    const diff = DIFFICULTY[this.cfg.diff];
+    const others = FROGS.map((f, k) => k).filter((k) => k !== this.cfg.frog);
+    for (let k = others.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [others[k], others[j]] = [others[j], others[k]]; }
+    this.racers = [];
+    const tr = this.track;
+    for (let k = 0; k < 8; k++) {
+      const isP = k === 7; // người chơi ở hàng cuối như kiểu arcade
+      const frog = FROGS[isP ? this.cfg.frog : others[k]];
+      const rider = isP ? RIDERS[0] : RIDERS[k + 1];
+      const r = new Racer(this, k, frog, rider, isP, isP ? null : diff);
+      const row = Math.floor(k / 2), col = k % 2;
+      const back = 9 + row * 7.5 + col * 2.5;
+      r.place(tr.N - Math.round(back / tr.step), col ? 3.2 : -3.2);
+      if (!isP) r.ai = new AIBrain(r, diff, k);
+      this.racers.push(r);
+    }
+    this.player = this.racers[7];
+    this.audio.listener = this.player;
+    this.order = [...this.racers];
+    this.combat = new Combat(this);
+    this.insects = new Insects(this);
+    this.hud = this.hud || new HUD(this);
+    this.storks = [];
+    this.raceTime = 0;
+    this.cdT = 0;
+    this.firstPress = null;
+    this.winnerTime = null;
+    this.racing = false;
+    this.stats = { hits: {} };
+    this.resultsShown = false;
+    this.camInit = false;
+    this.finishT = 0;
+    for (const r of this.racers) r.render(1, 0.016, 0);
+  }
+
+  startRace() {
+    this.newRace();
+    this.phase = 'countdown';
+    this.cdT = 0;
+    this.lastCount = -1;
+    this.showOverlay(null);
+    document.body.classList.add('racing');
+    this.audio.init();
+    this.audio.startMusic();
+  }
+
+  spawnStork(r) {
+    let s = this.storks.find((x) => x.r === r);
+    if (!s) {
+      const vis = makeStork();
+      this.scene.add(vis.group);
+      s = { r, vis, t: 0 };
+      this.storks.push(s);
+    }
+    s.t = 0;
+    s.vis.group.visible = true;
+  }
+
+  shake(r, amt) {
+    if (r === this.player) this.shakeAmt = Math.max(this.shakeAmt, amt);
+    else if (Math.hypot(r.x - this.player.x, r.z - this.player.z) < 20) this.shakeAmt = Math.max(this.shakeAmt, amt * 0.3);
+  }
+
+  onLap(r) {
+    if (r.laps >= CFG.laps && !r.finished) {
+      r.finished = true;
+      r.finishTime = this.raceTime;
+      if (this.winnerTime === null) this.winnerTime = this.raceTime;
+      if (r === this.player) {
+        const pos = this.racers.filter((o) => o.finished).length;
+        this.hud.big(pos === 1 ? 'VỀ NHẤT!' : `VỀ ĐÍCH HẠNG ${pos}!`, 'yellow', 3);
+        this.audio.play('finish');
+        this.finishT = 0;
+      }
+      return;
+    }
+    if (r === this.player && r.laps >= 1) {
+      if (r.laps === CFG.laps - 1) { this.hud.big('VÒNG CUỐI', 'yellow', 1.6); this.audio.play('lap'); }
+      else { this.hud.flash(`Vòng ${r.laps + 1}/${CFG.laps}`, 'yellow'); this.audio.play('lap'); }
+    }
+  }
+
+  // ---------- Điều khiển ----------
+  bindInput() {
+    const map = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', ShiftLeft: 'drift', ShiftRight: 'drift', KeyE: 'item', KeyR: 'look', KeyQ: 'item' };
+    window.addEventListener('keydown', (e) => {
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
+      if (e.code === 'Escape' || e.code === 'KeyP') { this.togglePause(); return; }
+      if (e.code === 'KeyM') { this.audio.setMuted(!this.audio.muted); this.hud.flash(this.audio.muted ? 'Đã tắt tiếng' : 'Đã bật tiếng'); return; }
+      const k = map[e.code];
+      if (!k) return;
+      if (!this.keys[k]) this.edges[k] = true;
+      this.keys[k] = true;
+      if (k === 'up' && this.phase === 'countdown' && this.firstPress === null) this.firstPress = this.cdT;
+    });
+    window.addEventListener('keyup', (e) => {
+      const k = map[e.code];
+      if (k) this.keys[k] = false;
+    });
+    window.addEventListener('blur', () => { this.keys = {}; if (this.phase === 'race') this.togglePause(true); });
+    this.canvas.addEventListener('mousedown', (e) => {
+      this.audio.init();
+      if (e.button === 0) this.edges.tongue = true;
+      if (e.button === 2) this.edges.item = true;
+    });
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('mousemove', (e) => {
+      const nx = clamp((e.clientX - this.w / 2) / (this.w * 0.35), -1, 1);
+      this.aimOff = -nx * CFG.tongue.coneHalf * (Math.PI / 180);
+    });
+  }
+
+  playerInput() {
+    const P = this.player, k = this.keys, e = this.edges, inp = P.input;
+    inp.throttle = (k.up ? 1 : 0) - (k.down ? 1 : 0);
+    inp.steer = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+    inp.jump = !!k.jump;
+    inp.jumpDown = !!e.jump;
+    inp.drift = !!k.drift;
+    inp.back = !!k.down;
+    if (this.racing && P.finished) { this.edges = {}; return; }
+    if (e.tongue && this.racing) {
+      const sh = P.incoming;
+      if (sh && this.combat.eta(sh) <= CFG.tongue.biteWindow && P.tongue.state === 'idle' && P.tongue.cd <= 0) this.combat.bite(P, sh);
+      else this.combat.fireTongue(P, this.aimOff);
+    }
+    if (e.item) this.combat.useItem(P, inp.back);
+    this.edges = {};
+  }
+
+  // ---------- Vòng lặp ----------
+  frame(now) {
+    requestAnimationFrame((t) => this.frame(t));
+    let dt = (now - this.last) / 1000;
+    this.last = now;
+    if (dt > 0.1) dt = 0.1;
+    this.adaptResolution(dt);
+    if (this.phase === 'paused') { this.renderer.render(this.root, this.camera); return; }
+    this.time += dt;
+    if (this.phase === 'countdown' || this.phase === 'race' || this.phase === 'finished') {
+      this.acc += dt;
+      let n = 0;
+      while (this.acc >= CFG.dt && n < 6) {
+        this.step(CFG.dt);
+        this.acc -= CFG.dt;
+        n++;
+      }
+      if (n >= 6) this.acc = 0;
+    }
+    const alpha = this.acc / CFG.dt;
+    for (const r of this.racers) r.render(this.phase === 'menu' ? 1 : alpha, dt, this.time);
+    this.combat.render(dt, this.time);
+    this.insects.render(dt, this.time);
+    this.renderStorks(dt);
+    this.effects(dt);
+    this.world.update(this.time, dt);
+    this.fx.update(dt);
+    this.updateCamera(dt, alpha);
+    this.world.followSun(this.player.root.position);
+    if (this.phase !== 'menu') this.hud.update(dt);
+    this.renderer.render(this.root, this.camera);
+  }
+
+  adaptResolution(dt) {
+    this.frameTimes.push(dt);
+    if (this.frameTimes.length < 90) return;
+    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+    this.frameTimes = [];
+    let pr = this.pixelRatio;
+    if (avg > 1 / 40) pr = Math.max(0.55, pr - 0.15);
+    else if (avg < 1 / 58) pr = Math.min(this.maxPR, pr + 0.1);
+    if (Math.abs(pr - this.pixelRatio) > 0.01) {
+      this.pixelRatio = pr;
+      this.renderer.setPixelRatio(pr);
+      this.renderer.setSize(this.w, this.h, false);
+      this.fx.setScale(this.h * pr);
+    }
+  }
+
+  step(dt) {
+    if (this.phase === 'countdown') {
+      this.cdT += dt;
+      const c = Math.floor(this.cdT);
+      if (c !== this.lastCount && c < 3) {
+        this.lastCount = c;
+        this.hud.big(String(3 - c), 'yellow', 0.9);
+        this.audio.play('count');
+      }
+      this.playerInput();
+      if (this.cdT >= 3) {
+        this.phase = 'race';
+        this.racing = true;
+        this.raceTime = 0;
+        this.hud.big('ĐUA!', 'lime', 0.9);
+        this.audio.play('go');
+        const P = this.player;
+        if (this.firstPress !== null) {
+          if (this.firstPress >= 2.7) { P.setBoost(CFG.startBoost[0], CFG.startBoost[1]); this.hud.flash('Xuất phát vọt!', 'lime'); this.audio.play('boost', P); }
+          else { P.slipT = CFG.startSlip; this.hud.flash('Bấm sớm quá, ếch trượt chân!', 'red'); }
+          this.startJudged = true;
+        } else this.startJudged = false;
+        for (const r of this.racers) {
+          if (!r.ai) continue;
+          const x = Math.random();
+          if (x < r.diff.skill * 0.7) r.setBoost(CFG.startBoost[0], CFG.startBoost[1]);
+          else if (x > 1 - (1 - r.diff.skill) * 0.15) r.slipT = CFG.startSlip;
+        }
+      }
+      return;
+    }
+    this.raceTime += dt;
+    if (!this.startJudged && this.raceTime < 0.15 && this.keys.up) {
+      this.startJudged = true;
+      this.player.setBoost(CFG.startBoost[0], CFG.startBoost[1]);
+      this.hud.flash('Xuất phát vọt!', 'lime');
+    }
+    if (this.raceTime >= 0.15) this.startJudged = true;
+    this.playerInput();
+    const P = this.player;
+    if (P.finished) {
+      P.input.throttle = 0.6;
+      this.finishT += dt;
+    }
+    // bắt kịp
+    const leader = this.order[0];
+    for (const r of this.racers) {
+      r.catchup = (leader.dist - r.dist) / 25 > CFG.catchupGap ? 1.05 : 1;
+      if (r.ai) {
+        const gap = P.dist - r.dist;
+        r.rubber = gap > 60 ? 1.05 : gap < -90 ? 0.95 : 1;
+        r.ai.update(dt);
+        const inp = r.input;
+        if (inp.tongue) this.combat.fireTongue(r, 0);
+        if (inp.item) this.combat.useItem(r, inp.back);
+      }
+    }
+    for (const r of this.racers) r.step(dt);
+    this.collide();
+    this.combat.step(dt);
+    this.insects.step(dt);
+    // xếp hạng
+    this.order = [...this.racers].sort((a, b) => {
+      if (a.finished && b.finished) return a.finishTime - b.finishTime;
+      if (a.finished) return -1;
+      if (b.finished) return 1;
+      return b.dist - a.dist;
+    });
+    this.order.forEach((r, k) => (r.rank = k + 1));
+    // kết thúc
+    const timeUp = this.winnerTime !== null && this.raceTime - this.winnerTime > CFG.finishGrace;
+    if (!this.resultsShown && ((P.finished && this.finishT > 3.2) || timeUp)) this.showResults(timeUp && !P.finished);
+  }
+
+  collide() {
+    const R = this.racers;
+    for (let a = 0; a < R.length; a++)
+      for (let b = a + 1; b < R.length; b++) {
+        const A = R[a], B = R[b];
+        if (A.state === 'respawn' || B.state === 'respawn') continue;
+        const dx = B.x - A.x, dz = B.z - A.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 2.3 || d < 1e-4 || Math.abs(A.y - B.y) > 1.6) continue;
+        const nx = dx / d, nz = dz / d;
+        const over = 2.3 - d;
+        const wa = A.st.weight, wb = B.st.weight;
+        const fa = wb / (wa + wb), fb = wa / (wa + wb);
+        A.x -= nx * over * fa; A.z -= nz * over * fa;
+        B.x += nx * over * fb; B.z += nz * over * fb;
+        A.kx -= nx * 3 * fa; A.kz -= nz * 3 * fa;
+        B.kx += nx * 3 * fb; B.kz += nz * 3 * fb;
+        if (A === this.player || B === this.player) {
+          if (!this.bumpCd || this.time - this.bumpCd > 0.4) { this.audio.play('land'); this.bumpCd = this.time; }
+        }
+      }
+  }
+
+  effects(dt) {
+    for (const r of this.racers) {
+      if (r.state === 'respawn') continue;
+      const s = Math.sin(r.yaw), c = Math.cos(r.yaw);
+      if (r.drifting && r.grounded) {
+        const col = r.driftT >= CFG.drift2 ? 0xf28fb0 : r.driftT >= CFG.drift1 ? 0xf5c451 : 0xd8c8a8;
+        for (const sd of [-1, 1]) if (Math.random() < 0.7) this.fx.spark(r.x - s * 1.2 + c * sd * 0.9, r.y + 0.15, r.z - c * 1.2 - s * sd * 0.9, col);
+        if (Math.random() < 0.3) this.fx.dust(r.x - s * 1.5, r.y, r.z - c * 1.5, 1);
+      }
+      if (r.boostT > 0 && Math.random() < 0.8) this.fx.trail(r.x - s * 1.6 + (Math.random() - 0.5), r.y + 0.6 + Math.random() * 0.5, r.z - c * 1.6, r.boostAmt >= 0.3 ? 0xe8692f : 0xf5c451);
+      if (r.grounded && Math.abs(r.speed) > 18 && Math.random() < (r.surface === 'mud' ? 0.6 : r.surface === 'grass' ? 0.1 : 0.15)) this.fx.dust(r.x - s * 1.2, r.y, r.z - c * 1.2, 1);
+      if (r.surface === 'pad' || (!r.grounded && r.y < 0.6 && r.lastPad)) { if (Math.random() < 0.3) this.fx.splash(r.x, 0.1, r.z, 2); }
+    }
+  }
+
+  renderStorks(dt) {
+    for (const s of this.storks) {
+      if (!s.vis.group.visible) continue;
+      s.t += dt;
+      const r = s.r, g = s.vis.group;
+      const flap = Math.sin(s.t * 9);
+      s.vis.wings[0].rotation.z = flap * 0.6;
+      s.vis.wings[1].rotation.z = -flap * 0.6;
+      const p = r.root.position;
+      if (s.t < 0.5) {
+        const f = s.t / 0.5;
+        g.position.set(r.splashX - 25 * (1 - f), 3 + 25 * (1 - f) * (1 - f), r.splashZ);
+        g.rotation.set(0, Math.PI / 2, 0);
+      } else if (s.t < CFG.respawnTime) {
+        g.position.set(p.x, p.y + 3.6, p.z);
+        g.rotation.set(0, r.root.rotation.y, 0);
+      } else {
+        const f = s.t - CFG.respawnTime;
+        g.position.y += dt * 12;
+        g.position.x += Math.sin(g.rotation.y) * dt * 20;
+        g.position.z += Math.cos(g.rotation.y) * dt * 20;
+        if (f > 1.5) g.visible = false;
+      }
+    }
+  }
+
+  // ---------- Camera ----------
+  updateCamera(dt, alpha) {
+    const cam = this.camera, P = this.player;
+    const p = P.root.position;
+    if (this.phase === 'menu') {
+      const a = this.time * 0.25;
+      const fw = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw));
+      cam.position.set(p.x + Math.sin(a + P.yaw) * 7.5, p.y + 2.6 + Math.sin(this.time * 0.4) * 0.4, p.z + Math.cos(a + P.yaw) * 7.5);
+      // đặt ếch lệch sang phải màn hình để khỏi bị bảng menu che
+      const rx = -(p.z - cam.position.z), rz = p.x - cam.position.x;
+      const rl = Math.hypot(rx, rz) || 1;
+      cam.lookAt(p.x + fw.x * 0.5 - (rx / rl) * 2.6, p.y + 1.5, p.z + fw.z * 0.5 - (rz / rl) * 2.6);
+      cam.fov = 50;
+      cam.updateProjectionMatrix();
+      this.camInit = false;
+      return;
+    }
+    const yaw = P.state === 'respawn' ? P.yaw : P.prev.yaw + (((P.yaw - P.prev.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * alpha;
+    const look = this.keys.look ? Math.PI : 0;
+    this.lookBack = !!this.keys.look;
+    const driftRot = P.drifting ? -P.driftDir * 0.22 : 0;
+    this.camYaw = this.camInit ? this.camYaw + (((yaw + driftRot - this.camYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 5) : yaw;
+    const cy = this.camYaw + look;
+    const fx = Math.sin(cy), fz = Math.cos(cy);
+    let dist = 7, height = 3;
+    if (this.phase === 'countdown') {
+      // lia từ trước mặt ra sau lưng
+      const f = clamp(this.cdT / 2.6, 0, 1);
+      const e = f * f * (3 - 2 * f);
+      const ang = lerp(Math.PI * 0.85, 0, e);
+      const cx = p.x - Math.sin(cy + ang) * lerp(9, dist, e);
+      const cz = p.z - Math.cos(cy + ang) * lerp(9, dist, e);
+      cam.position.set(cx, p.y + lerp(2.2, height, e), cz);
+      cam.lookAt(p.x + fx * 6 * e, p.y + 1.6, p.z + fz * 6 * e);
+      cam.fov = 70;
+      cam.updateProjectionMatrix();
+      this.camInit = true;
+      this.camPos = cam.position.clone();
+      return;
+    }
+    if (this.phase === 'finished' || P.finished) {
+      const a = this.time * 0.3;
+      cam.position.lerp(new THREE.Vector3(p.x + Math.sin(a) * 9, p.y + 3.5, p.z + Math.cos(a) * 9), Math.min(1, dt * 2));
+      cam.lookAt(p.x, p.y + 1.5, p.z);
+      return;
+    }
+    const tx = p.x - fx * dist, tz = p.z - fz * dist;
+    const ty = Math.max(p.y, 0.3) + height + (P.grounded ? 0 : Math.min(2, Math.max(0, p.y - 1)) * 0.3);
+    if (!this.camPos) this.camPos = new THREE.Vector3(tx, ty, tz);
+    const k = 1 - Math.exp(-dt * 10);
+    this.camPos.x += (tx - this.camPos.x) * k;
+    this.camPos.z += (tz - this.camPos.z) * k;
+    this.camPos.y += (ty - this.camPos.y) * (1 - Math.exp(-dt * 5));
+    this.camPos.y = Math.max(this.camPos.y, 1.2);
+    cam.position.copy(this.camPos);
+    if (this.shakeAmt > 0) {
+      cam.position.x += (Math.random() - 0.5) * this.shakeAmt;
+      cam.position.y += (Math.random() - 0.5) * this.shakeAmt;
+      this.shakeAmt = Math.max(0, this.shakeAmt - dt * 1.5);
+    }
+    cam.lookAt(p.x + fx * 6, Math.max(p.y, 0.3) + 1.3, p.z + fz * 6);
+    const sp = Math.max(0, P.speed) / P.st.maxSpeed;
+    const fov = 70 + clamp(sp - 0.6, 0, 0.8) * 12 + (P.boostT > 0 ? 5 : 0);
+    cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
+    cam.updateProjectionMatrix();
+  }
+
+  // ---------- Giao diện ----------
+  bindUI() {
+    const grid = document.getElementById('frogs');
+    const labels = ['Tốc độ', 'Tăng tốc', 'Lái', 'Nhảy', 'Lưỡi', 'Cân nặng'];
+    FROGS.forEach((f, k) => {
+      const b = document.createElement('button');
+      b.className = 'frog' + (k === this.cfg.frog ? ' sel' : '');
+      b.innerHTML = `<i style="background:${f.skin}"></i><b>${f.name}</b><span>${f.role}</span><div class="stats">${f.s
+        .map((v, j) => `<div><label>${labels[j]}</label><em><u style="width:${v * 10}%"></u></em></div>`)
+        .join('')}</div>`;
+      b.onclick = () => {
+        this.cfg.frog = k;
+        grid.querySelectorAll('.frog').forEach((x, j) => x.classList.toggle('sel', j === k));
+        this.newRace();
+      };
+      grid.appendChild(b);
+    });
+    const seg = (id, key, onChange) => {
+      document.querySelectorAll(`#${id} button`).forEach((b) => {
+        b.classList.toggle('sel', b.dataset.v === this.cfg[key]);
+        b.onclick = () => {
+          this.cfg[key] = b.dataset.v;
+          document.querySelectorAll(`#${id} button`).forEach((x) => x.classList.toggle('sel', x === b));
+          onChange && onChange();
+        };
+      });
+    };
+    seg('diff', 'diff');
+    seg('qual', 'quality', () => {
+      document.getElementById('loading').classList.remove('hide');
+      setTimeout(() => {
+        this.buildScene();
+        this.newRace();
+        document.getElementById('loading').classList.add('hide');
+      }, 30);
+    });
+    document.getElementById('play').onclick = () => this.startRace();
+    document.getElementById('p-resume').onclick = () => this.togglePause(false);
+    document.getElementById('p-restart').onclick = () => this.startRace();
+    document.getElementById('p-menu').onclick = () => this.toMenu();
+    document.getElementById('r-again').onclick = () => this.startRace();
+    document.getElementById('r-menu').onclick = () => this.toMenu();
+    document.getElementById('mute').onclick = () => { this.audio.init(); this.audio.setMuted(!this.audio.muted); document.getElementById('mute').textContent = this.audio.muted ? 'Bật tiếng (M)' : 'Tắt tiếng (M)'; };
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'race') this.togglePause(true); });
+  }
+
+  showOverlay(id) {
+    for (const o of ['menu', 'pause', 'results']) document.getElementById(o).classList.toggle('show', o === id);
+  }
+
+  toMenu() {
+    this.audio.stopMusic();
+    this.phase = 'menu';
+    this.racing = false;
+    document.body.classList.remove('racing');
+    this.newRace();
+    this.showOverlay('menu');
+  }
+
+  togglePause(force) {
+    if (this.phase === 'race' || this.phase === 'countdown') {
+      if (force === false) return;
+      this.prevPhase = this.phase;
+      this.phase = 'paused';
+      this.showOverlay('pause');
+    } else if (this.phase === 'paused' && force !== true) {
+      this.phase = this.prevPhase;
+      this.last = performance.now();
+      this.keys = {};
+      this.showOverlay(null);
+    }
+  }
+
+  showResults(timeUp) {
+    this.resultsShown = true;
+    const P = this.player;
+    const rows = this.order.map((r, k) => {
+      let t;
+      if (r.finished) t = fmtTime(r.finishTime);
+      else t = '~' + fmtTime(this.raceTime + (CFG.laps * this.track.length - r.dist) / 24);
+      return `<tr class="${r === P ? 'me' : ''}"><td>${k + 1}</td><td><i style="background:${r.rider.dot}"></i>${r.name}</td><td>${r.frog.name}</td><td>${t}</td><td>${this.stats.hits[r.idx] || 0}</td><td>${GP[k]}</td></tr>`;
+    });
+    document.getElementById('r-title').textContent = timeUp ? 'Hết giờ!' : P.rank === 1 ? 'Bạn về nhất!' : `Bạn về hạng ${P.rank}/8`;
+    document.getElementById('r-sub').textContent = timeUp
+      ? 'Người về nhất đã về đích quá 30 giây, các tay đua còn lại xếp theo quãng đường.'
+      : `Thời gian ${fmtTime(P.finishTime)} · ${GP[P.rank - 1]} điểm Grand Prix`;
+    document.getElementById('r-table').innerHTML = `<tr><th>Hạng</th><th>Tay đua</th><th>Ếch</th><th>Thời gian</th><th>Kéo trúng</th><th>Điểm</th></tr>${rows.join('')}`;
+    this.showOverlay('results');
+    this.phase = 'finished';
+  }
+}
+
+function boot() {
+  const c = document.createElement('canvas');
+  const ok = !!(c.getContext('webgl2') || c.getContext('webgl'));
+  if (!ok) {
+    document.getElementById('loading').innerHTML = '<div>Trình duyệt này không chạy được WebGL nên chưa chơi được game.</div>';
+    return;
+  }
+  window.__game = new Game();
+  window.__AIBrain = AIBrain;
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => setTimeout(boot, 20));
+else window.addEventListener('load', boot);
