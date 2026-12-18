@@ -249,10 +249,18 @@ export function buildWorld(scene, renderer, track, quality) {
       arch.add(ring);
     }
   }
-  const banner = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF * 2 + 2.4, 2.4), new THREE.MeshStandardMaterial({ map: bannerTexture('ĐẦM SEN BÌNH MINH', 'Giải Đua Ếch Đầm Lầy'), side: THREE.DoubleSide, roughness: 0.8 }));
-  banner.position.set(0, 7.1, 0);
-  banner.castShadow = true;
-  arch.add(banner);
+  // Băng rôn hai mặt: mỗi mặt là một tấm riêng quay ra ngoài, nên chữ đọc xuôi từ cả hai phía
+  // (tay đua tiến tới từ phía -z của cổng, nên mặt chính quay về -z)
+  const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTexture('ĐẦM SEN BÌNH MINH', 'Giải Đua Ếch Đầm Lầy'), roughness: 0.8 });
+  const bannerGeo = new THREE.PlaneGeometry(ROAD_HALF * 2 + 2.4, 2.4);
+  for (const side of [-1, 1]) {
+    const banner = new THREE.Mesh(bannerGeo, bannerMat);
+    banner.position.set(0, 7.1, side * 0.03);
+    banner.rotation.y = side < 0 ? Math.PI : 0;
+    banner.castShadow = side < 0;
+    banner.receiveShadow = true;
+    arch.add(banner);
+  }
   // dây cờ đuôi nheo
   const flagColors = [0xf5c451, 0xc2452d, 0x3f8f4a, 0x2e5a88, 0xf28fb0];
   for (let k = 0; k < 16; k++) {
@@ -307,7 +315,10 @@ export function buildWorld(scene, renderer, track, quality) {
     post.position.y = 1.2;
     post.castShadow = true;
     g.add(post);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.5, 0.08), new THREE.MeshStandardMaterial({ map: signTexture(lines, bg), roughness: 0.8 }));
+    // Chỉ mặt +z (quay về phía người đang chạy tới) có chữ; các mặt khác trơn để không lộ chữ bị ngược
+    const face = new THREE.MeshStandardMaterial({ map: signTexture(lines, bg), roughness: 0.8 });
+    const plain = new THREE.MeshStandardMaterial({ color: bg, roughness: 0.85 });
+    const board = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.5, 0.08), [plain, plain, plain, plain, face, plain]);
     board.position.y = 2.6;
     board.castShadow = true;
     g.add(board);
