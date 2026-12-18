@@ -15,8 +15,8 @@ function gradientMap() {
 }
 
 // Vật liệu toon có viền sáng mép (rim) và ánh sáng nền theo màu (fill).
-export function toonMat({ color = 0xffffff, map = null, emissive = 0x000000, emissiveIntensity = 1, rim = 0.32, rimColor = 0xfff4dc, fill = 0.26, side = THREE.FrontSide } = {}) {
-  const m = new THREE.MeshToonMaterial({ color, map, gradientMap: gradientMap(), emissive, emissiveIntensity, side });
+export function toonMat({ color = 0xffffff, map = null, emissive = 0x000000, emissiveIntensity = 1, rim = 0.32, rimColor = 0xfff4dc, fill = 0.26, side = THREE.FrontSide, ...extra } = {}) {
+  const m = new THREE.MeshToonMaterial({ color, map, gradientMap: gradientMap(), emissive, emissiveIntensity, side, ...extra });
   m.userData.rim = { value: rim };
   m.userData.fill = { value: fill };
   m.userData.rimColor = { value: new THREE.Color(rimColor) };
@@ -46,8 +46,11 @@ export function outlineMat(color = 0x2a1c14) {
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace(
       '#include <project_vertex>',
-      'vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );\n' +
-        'vec3 olN = normalize( normalMatrix * normal );\n' +
+      'vec4 olP = vec4( transformed, 1.0 );\n' +
+        'vec3 olN = normal;\n' +
+        '#ifdef USE_INSTANCING\n olP = instanceMatrix * olP;\n olN = mat3( instanceMatrix ) * olN;\n#endif\n' +
+        'vec4 mvPosition = modelViewMatrix * olP;\n' +
+        'olN = normalize( normalMatrix * olN );\n' +
         'mvPosition.xyz += olN * min( 0.026 + 0.0032 * -mvPosition.z, 0.2 );\n' +
         'gl_Position = projectionMatrix * mvPosition;'
     );

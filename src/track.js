@@ -1,12 +1,5 @@
 import * as THREE from 'three';
 
-// Đầm Sen Bình Minh: vòng đường đất ven đầm, đường tắt là chuỗi lá sen cắt ngang vịnh ở khúc cua phải.
-const RAW = [
-  [-140, -3], [-60, -4], [20, 1], [100, 5], [180, 2], [250, -2],
-  [300, -22], [326, -62], [318, -104], [282, -132], [230, -140],
-  [160, -150], [90, -178], [20, -204], [-50, -210], [-120, -186],
-  [-195, -172], [-258, -132], [-286, -78], [-262, -26], [-205, -6],
-];
 const SCALE = 1.3;
 
 export const ROAD_HALF = 7;
@@ -16,8 +9,9 @@ export const PAD_Y = 0.24;
 export const WATER_Y = 0;
 
 export class Track {
-  constructor() {
-    const pts = RAW.map(([x, z]) => new THREE.Vector3(x * SCALE, 0, z * SCALE));
+  constructor(def) {
+    this.def = def;
+    const pts = def.raw.map(([x, z]) => new THREE.Vector3(x * SCALE, 0, z * SCALE));
     this.curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.5);
     this.length = this.curve.getLength();
     const N = (this.N = Math.round(this.length / 0.8));
@@ -42,9 +36,10 @@ export class Track {
       // dốc thoai thoải dọc đường
       this.py[i] = 0.75 + 0.55 * (1 - Math.cos(u * Math.PI * 2 * 3)) * 0.5 + 0.25 * Math.sin(u * Math.PI * 2 * 5 + 1);
     }
-    // Đường tắt: dây cung qua vịnh ở khúc cua phải
-    this.sA = this.nearestIndex(280 * SCALE, -8 * SCALE);
-    this.sB = this.nearestIndex(255 * SCALE, -137 * SCALE);
+    // Đường tắt: dây cung lá sen cắt qua vịnh
+    const [sa, sb] = def.shortcut;
+    this.sA = this.nearestIndex(sa[0] * SCALE, sa[1] * SCALE);
+    this.sB = this.nearestIndex(sb[0] * SCALE, sb[1] * SCALE);
     this.pads = [];
     const ax = this.px[this.sA], az = this.pz[this.sA], bx = this.px[this.sB], bz = this.pz[this.sB];
     const chord = Math.hypot(bx - ax, bz - az);
@@ -59,15 +54,21 @@ export class Track {
 
     // Bố cục theo tỉ lệ quãng đường (0..1)
     const L = this.length;
-    this.itemRows = [0.14, 0.47, 0.76].map((f) => Math.round((f * L) / this.step));
-    this.bars = [0.55, 0.9].map((f) => Math.round((f * L) / this.step)); // cành tre ngang
-    this.mud = [
-      { i0: Math.round((0.62 * L) / this.step), i1: Math.round((0.62 * L + 26) / this.step), d0: -7, d1: -0.5 },
-      { i0: Math.round((0.83 * L) / this.step), i1: Math.round((0.83 * L + 24) / this.step), d0: 0.5, d1: 7 },
-    ];
-    this.checkpoints = [0.2, 0.6, 0.85];
-    this.flySpots = [0.09, 0.2, 0.42, 0.52, 0.68, 0.95].map((f) => Math.round((f * L) / this.step));
-    this.mosquitoSpots = [0.58, 0.79];
+    const Ly = def.layout;
+    const at = (f) => Math.round((f * L) / this.step) % this.N;
+    this.itemRows = Ly.itemRows.map(at);
+    this.bars = Ly.bars.map(at); // cành tre ngang
+    this.mud = Ly.mud.map(([f, len, d0, d1]) => ({ i0: at(f), i1: Math.round((f * L + len) / this.step) % this.N, d0, d1 }));
+    this.checkpoints = Ly.checkpoints;
+    this.flySpots = Ly.flySpots.map(at);
+    this.mosquitoSpots = Ly.mosquitoSpots;
+    // khung bao quanh đường (để rải cảnh vật)
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < this.N; i++) {
+      x0 = Math.min(x0, this.px[i]); x1 = Math.max(x1, this.px[i]);
+      z0 = Math.min(z0, this.pz[i]); z1 = Math.max(z1, this.pz[i]);
+    }
+    this.box = { x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
   }
 
   nearestIndex(x, z) {

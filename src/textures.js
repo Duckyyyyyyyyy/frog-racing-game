@@ -282,3 +282,104 @@ export function toonSkinTexture(f, seed = 7) {
   t.anisotropy = 4;
   return t;
 }
+
+// ---------- Kiểu hoạt hình cho cảnh vật ----------
+// Đất đường đua: màu phẳng, vài mảng loang mềm và sỏi tròn
+export function toonRoadTexture(base, dark, speck, seed = 11) {
+  const [c, g] = canvas(256, 256);
+  const r = rnd(seed);
+  g.fillStyle = base;
+  g.fillRect(0, 0, 256, 256);
+  const blob = (x, y, rad, col, a) => {
+    g.globalAlpha = a;
+    g.fillStyle = col;
+    for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+      g.beginPath();
+      g.ellipse(x + ox, y + oy, rad, rad * (0.5 + r() * 0.4), r() * 3, 0, 7);
+      g.fill();
+    }
+  };
+  for (let i = 0; i < 14; i++) blob(r() * 256, r() * 256, 18 + r() * 30, dark, 0.22);
+  for (let i = 0; i < 10; i++) blob(r() * 256, r() * 256, 10 + r() * 22, speck, 0.25);
+  for (let i = 0; i < 70; i++) blob(r() * 256, r() * 256, 1.5 + r() * 3, r() < 0.5 ? dark : speck, 0.7);
+  g.globalAlpha = 1;
+  return tex(c, 1);
+}
+// Cỏ: màu phẳng với nét cỏ nhỏ
+export function toonGrassTexture(base, dark, seed = 5) {
+  const [c, g] = canvas(256, 256);
+  const r = rnd(seed);
+  g.fillStyle = base;
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = dark;
+  g.lineCap = 'round';
+  for (let i = 0; i < 160; i++) {
+    const x = r() * 256, y = r() * 256;
+    g.globalAlpha = 0.35 + r() * 0.35;
+    g.lineWidth = 2 + r() * 2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(x + 2, y - 5, x + (r() - 0.5) * 6, y - 9 - r() * 6);
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  return tex(c, 1);
+}
+// Bọt sóng ven bờ: dải trắng gợn, mờ dần ra phía nước
+export function foamTexture() {
+  const [c, g] = canvas(256, 64);
+  const r = rnd(9);
+  g.clearRect(0, 0, 256, 64);
+  for (let band = 0; band < 3; band++) {
+    g.fillStyle = `rgba(255,255,255,${[0.95, 0.55, 0.3][band]})`;
+    g.beginPath();
+    const base = 8 + band * 16;
+    g.moveTo(0, 0);
+    for (let x = 0; x <= 256; x += 8) g.lineTo(x, base + Math.sin((x / 256) * Math.PI * 2 * (3 + band) + band) * 4 + r() * 2);
+    g.lineTo(256, 0);
+    g.closePath();
+    if (band === 0) g.fill();
+    else { g.lineWidth = 3; g.strokeStyle = g.fillStyle; g.stroke(); }
+  }
+  const t = tex(c, 1);
+  t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+// Viền đường xen kẽ hai màu
+export function curbTexture(a, b) {
+  const [c, g] = canvas(64, 16);
+  g.fillStyle = a;
+  g.fillRect(0, 0, 64, 16);
+  g.fillStyle = b;
+  g.fillRect(32, 0, 32, 16);
+  return tex(c, 1);
+}
+
+// Vũng bùn kiểu hoạt hình: viền gợn rõ, vài bong bóng sáng
+export function toonMudTexture(base = '#8a5a34', dark = '#6a4226', hi = '#c9925e', seed = 31) {
+  const [c, g] = canvas(256, 512);
+  const r = rnd(seed);
+  const blob = (cx, cy, rx, ry, n, amp) => {
+    g.beginPath();
+    const ph = r() * 6.28;
+    for (let k = 0; k <= 64; k++) {
+      const a = (k / 64) * Math.PI * 2;
+      const w = 1 + amp * (Math.sin(a * n + ph) * 0.6 + Math.sin(a * (n + 3) + ph * 2) * 0.4);
+      const x = cx + Math.cos(a) * rx * w, y = cy + Math.sin(a) * ry * w;
+      k ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.closePath();
+  };
+  g.fillStyle = hi; blob(128, 256, 112, 236, 5, 0.06); g.fill();
+  g.fillStyle = base; blob(128, 256, 102, 224, 5, 0.06); g.fill();
+  g.fillStyle = dark;
+  for (let i = 0; i < 7; i++) { blob(60 + r() * 136, 70 + r() * 372, 14 + r() * 22, 16 + r() * 30, 4, 0.12); g.fill(); }
+  for (let i = 0; i < 16; i++) {
+    const x = 50 + r() * 156, y = 60 + r() * 392, rr = 4 + r() * 8;
+    g.fillStyle = hi; g.beginPath(); g.arc(x, y, rr, 0, 6.29); g.fill();
+    g.fillStyle = 'rgba(255,240,220,.85)'; g.beginPath(); g.arc(x - rr * 0.35, y - rr * 0.35, rr * 0.3, 0, 6.29); g.fill();
+  }
+  const t = tex(c, 1);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}

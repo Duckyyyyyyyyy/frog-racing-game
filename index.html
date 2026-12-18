@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#16292b">
 <title>Đua Ếch Đầm Lầy – bản chơi thử</title>
-<meta name="claude:search" content="Game đua ếch 3D chơi trên trình duyệt bằng Three.js: cưỡi ếch, nhảy tích lực, phóng lưỡi kéo đối thủ, vật phẩm, côn trùng và 7 đối thủ AI trên đường Đầm Sen Bình Minh.">
+<meta name="claude:search" content="Game đua ếch 3D chơi trên trình duyệt bằng Three.js: cưỡi ếch, nhảy tích lực, phóng lưỡi kéo đối thủ, vật phẩm, côn trùng và 7 đối thủ AI trên ba đường đua: Đầm Sen Bình Minh, Kênh Dừa Trưa Hè và Suối Nấm Hoàng Hôn.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -131,6 +131,8 @@ body.racing #hud{display:block}
 #menu .right td{padding:3px 0;vertical-align:top}
 #menu .right td:first-child{white-space:nowrap;padding-right:10px;color:var(--yellow);font-weight:700}
 .note{font-size:12px;opacity:.7}
+#menu .maprow{gap:18px;align-items:flex-start}
+#map-desc{margin-top:6px}
 #menu .playrow{position:sticky;bottom:0;z-index:2;padding:12px 0 2px;background:linear-gradient(rgba(15,42,46,0),rgba(15,42,46,.97) 30%)}
 #pause,#results{align-items:center;justify-content:center;background:rgba(10,24,26,.6);backdrop-filter:blur(3px)}
 .card{background:rgba(15,42,46,.96);border:2px solid var(--border);border-radius:18px;padding:22px 26px;min-width:360px;display:flex;flex-direction:column;gap:12px;align-items:center}
@@ -219,7 +221,7 @@ body.touch .desk-only{display:none}
   #frogs{grid-template-columns:repeat(2,1fr)}
   .frog .stats{display:none}
   .frog span{min-height:0}
-  #menu .playrow{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));z-index:2;margin:0 -14px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(15,42,46,0),rgba(15,42,46,.97) 30%)}
+#menu .playrow{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));z-index:2;margin:0 -14px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(15,42,46,0),rgba(15,42,46,.97) 30%)}
   #r-table th:nth-child(4),#r-table td:nth-child(4){display:none}
 }
 .touchnote{font-size:13px;line-height:1.5;background:rgba(15,42,46,.75);border:1.5px solid var(--border);border-radius:12px;padding:10px 12px}
@@ -230,18 +232,18 @@ body.touch .desk-only{display:none}
 <canvas id="c" tabindex="0"></canvas>
 <div id="hud"></div>
 <div id="fps"></div>
-<div id="loading"><div>Đang dựng Đầm Sen Bình Minh <span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>
+<div id="loading"><div>Đang dựng đường đua <span class="dot"></span><span class="dot"></span><span class="dot"></span></div></div>
 
 <div id="menu" class="overlay show">
   <div class="left">
     <div>
       <h1>Đua Ếch Đầm Lầy</h1>
-      <div class="sub">Bản chơi thử 0.4 · Đường đua Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
+      <div class="sub">Bản chơi thử 0.5 · Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
     </div>
+    <div class="row maprow"><div><h3>Đường đua</h3><div class="seg" id="map"></div><div class="note" id="map-desc"></div></div><div><h3>Độ khó</h3><div class="seg" id="diff"><button data-v="de">Dễ</button><button data-v="thuong">Thường</button><button data-v="kho">Khó</button></div></div></div>
     <h3>Chọn ếch</h3>
     <div id="frogs"></div>
     <div class="row">
-      <div><h3>Độ khó</h3><div class="seg" id="diff"><button data-v="de">Dễ</button><button data-v="thuong">Thường</button><button data-v="kho">Khó</button></div></div>
       <div><h3>Đồ họa</h3><div class="seg" id="qual"><button data-v="auto">Tự động</button><button data-v="low">Thấp</button><button data-v="medium">Vừa</button><button data-v="high">Cao</button></div></div>
     </div>
     <div class="row playrow"><button class="btn primary" id="play">Chơi ngay</button><button class="btn" id="mute">Tắt tiếng <span class="desk-only">(M)</span></button><button class="btn fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div>

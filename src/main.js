@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CFG, FROGS, RIDERS, DIFFICULTY } from './config.js';
 import { Track, ROAD_HALF } from './track.js';
 import { buildWorld } from './world.js';
+import { MAPS } from './maps.js';
 import { Racer } from './racer.js';
 import { Combat } from './combat.js';
 import { Insects } from './insects.js';
@@ -22,7 +23,10 @@ class Game {
   constructor() {
     this.canvas = document.getElementById('c');
     this.audio = new Audio();
-    this.track = new Track();
+    let savedMap = 0;
+    try { savedMap = MAPS.findIndex((m) => m.id === localStorage.getItem('dua-ech-map')); } catch (e) {}
+    this.mapIdx = Math.max(0, savedMap);
+    this.track = new Track(MAPS[this.mapIdx]);
     this.cpS = this.track.checkpoints.map((f) => f * this.track.length);
     this.keys = {};
     this.edges = {};
@@ -189,10 +193,46 @@ class Game {
     this.applyLevel(this.level, true);
   }
 
+  // Đổi đường đua: dựng lại cảnh vật, bản đồ nhỏ và trận đua
+  setMap(k) {
+    if (k === this.mapIdx) return;
+    this.mapIdx = k;
+    try { localStorage.setItem('dua-ech-map', MAPS[k].id); } catch (e) {}
+    this.world.dispose();
+    this.track = new Track(MAPS[k]);
+    this.cpS = this.track.checkpoints.map((f) => f * this.track.length);
+    this.world = buildWorld(this.root, this.renderer, this.track, this.level);
+    this.applyLevel(this.level, true);
+    if (this.hud) this.hud.prepMap();
+    this.updateMapUI();
+    this.newRace();
+    this.warmup();
+  }
+
+  updateMapUI() {
+    const m = MAPS[this.mapIdx];
+    document.querySelectorAll('#map button').forEach((x) => x.classList.toggle('sel', +x.dataset.v === this.mapIdx));
+    const sub = document.querySelector('#menu .sub');
+    if (sub) sub.textContent = `Bản chơi thử 0.5 · ${m.name} · 3 vòng · 8 tay đua`;
+    const d = document.getElementById('map-desc');
+    if (d) d.textContent = m.desc;
+  }
+
   // ---------- Dựng một trận đua ----------
   newRace() {
     if (this.combat) this.combat.clear();
     this.root.remove(this.scene);
+    // giải phóng bộ nhớ đồ họa của trận trước (ếch, người cưỡi, hiệu ứng)
+    if (this.scene) {
+      const geos = new Set(), mats = new Set();
+      this.scene.traverse((o) => {
+        if (o.geometry) geos.add(o.geometry);
+        const m = o.material;
+        for (const mm of Array.isArray(m) ? m : m ? [m] : []) mats.add(mm);
+      });
+      for (const g of geos) g.dispose();
+      for (const m of mats) { if (m.map && !m.map.userData.keep) m.map.dispose(); m.dispose(); }
+    }
     this.scene = new THREE.Group();
     this.root.add(this.scene);
     const diff = DIFFICULTY[this.cfg.diff];
@@ -623,6 +663,18 @@ class Game {
         };
       });
     };
+    const mapSeg = document.getElementById('map');
+    mapSeg.innerHTML = MAPS.map((m, k) => `<button data-v="${k}">${m.short}</button>`).join('');
+    mapSeg.querySelectorAll('button').forEach((b) => (b.onclick = () => {
+      const k = +b.dataset.v;
+      if (k === this.mapIdx) return;
+      const ld = document.getElementById('loading');
+      ld.querySelector('div').firstChild.textContent = 'Đang dựng ' + MAPS[k].name + ' ';
+      ld.classList.remove('hide');
+      // để màn chờ kịp hiện rồi mới dựng
+      setTimeout(() => { try { this.setMap(k); } finally { ld.classList.add('hide'); } }, 140);
+    }));
+    this.updateMapUI();
     seg('diff', 'diff');
     seg('qual', 'quality', () => {
       try { localStorage.setItem('dua-ech-quality', this.cfg.quality); } catch (e) {}
