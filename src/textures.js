@@ -247,3 +247,38 @@ export function shade(hex, amt) {
   const b = Math.max(0, Math.min(255, (n & 255) + amt));
   return '#' + ((r << 16) | (gg << 8) | b).toString(16).padStart(6, '0');
 }
+
+// Da ếch kiểu hoạt hình: màu phẳng, đốm tròn gọn, bụng sáng dần (không vân nhiễu)
+export function toonSkinTexture(f, seed = 7) {
+  const [c, g] = canvas(256, 128);
+  const r = rnd(seed);
+  g.fillStyle = f.skin;
+  g.fillRect(0, 0, 256, 128);
+  if (!f.glass) {
+    const n = f.dots ? 30 : f.warty ? 46 : 14;
+    for (let i = 0; i < n; i++) {
+      const x = r() * 256, y = 14 + r() * 62;
+      const rad = f.dots ? 3 + r() * 3 : f.warty ? 2 + r() * 3 : 6 + r() * 8;
+      g.fillStyle = f.warty ? shade(f.skin, 28) : f.spot;
+      for (const dx of [-256, 0, 256]) {
+        g.beginPath();
+        if (f.dots || f.warty) g.arc(x + dx, y, rad, 0, Math.PI * 2);
+        else g.ellipse(x + dx, y, rad * 1.3, rad, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  } else {
+    // ếch thủy tinh: vài chấm vàng nhỏ
+    g.fillStyle = '#f4f0b0';
+    for (let i = 0; i < 30; i++) { g.beginPath(); g.arc(r() * 256, 10 + r() * 70, 1.5 + r() * 1.5, 0, Math.PI * 2); g.fill(); }
+  }
+  // nửa dưới chuyển dần sang màu bụng
+  const grd = g.createLinearGradient(0, 70, 0, 110);
+  grd.addColorStop(0, 'rgba(0,0,0,0)');
+  grd.addColorStop(1, f.belly);
+  g.fillStyle = grd;
+  g.fillRect(0, 70, 256, 58);
+  const t = tex(c, 1);
+  t.anisotropy = 4;
+  return t;
+}

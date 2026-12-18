@@ -3,6 +3,7 @@ import { CFG, frogStats } from './config.js';
 import { makeFrog, makeRider, glow } from './models.js';
 import { ROAD_HALF, inRange } from './track.js';
 import { mergeSiblings, collectRefs } from './merge.js';
+import { toonMat, outlineMat, addOutlines } from './toon.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -58,7 +59,7 @@ export class Racer {
   }
 
   buildVisual(idx) {
-    const frog = makeFrog(this.frog, idx * 7 + 3);
+    const frog = makeFrog(this.frog, idx * 7 + 3, this.rider.dot);
     this.vis = frog;
     this.root = new THREE.Group();
     this.root.add(frog.group);
@@ -68,7 +69,7 @@ export class Racer {
     frog.seat.add(rider.group);
     rider.group.position.set(0, 0.12, -0.05);
     // lưỡi
-    const tmat = new THREE.MeshPhysicalMaterial({ color: 0xe86b8c, roughness: 0.35, clearcoat: 0.8, emissive: 0x3a0a14, emissiveIntensity: 0.3 });
+    const tmat = toonMat({ color: 0xff7d9c, emissive: 0x3a0a14, emissiveIntensity: 1, rim: 0.4 });
     const tg = new THREE.CylinderGeometry(0.11, 0.11, 1, 10, 1, true);
     tg.translate(0, 0.5, 0);
     tg.rotateX(Math.PI / 2);
@@ -83,7 +84,13 @@ export class Racer {
     this.blob.renderOrder = 1;
     // gộp các mảnh tĩnh cùng chất liệu của ếch và người cưỡi
     const keep = collectRefs(frog, collectRefs(rider));
+    // viền đậm kiểu hoạt hình, màu sẫm theo màu da ếch
+    const olMat = outlineMat(new THREE.Color(this.frog.skin).multiplyScalar(0.22).getHex());
+    addOutlines(this.root, olMat, keep);
     this.merged = mergeSiblings(this.root, keep);
+    this.outlines = [];
+    this.root.traverse((o) => { if (o.isMesh && o.material === olMat) this.outlines.push(o); });
+    this.olOn = true;
     // chi tiết nhỏ: không đổ bóng, và ẩn khi ở xa camera để đỡ lệnh vẽ
     this.root.updateMatrixWorld(true);
     this.detail = [];
@@ -93,7 +100,7 @@ export class Racer {
       if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
       o.getWorldScale(ws);
       const rad = o.geometry.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z);
-      if (rad < 0.3) { o.castShadow = false; this.detail.push(o); }
+      if (rad < 0.3 && !this.outlines.includes(o)) { o.castShadow = false; this.detail.push(o); }
     });
     this.lodFar = false;
     this.game.scene.add(this.root, this.tongueMesh, this.tongueTip, this.blob);
@@ -517,6 +524,12 @@ export class Racer {
       this.lodFar = far;
       for (const o of this.detail) o.layers.set(far ? 1 : 0);
     }
+    const olDist = this.game.level === 'low' ? 26 : this.game.level === 'medium' ? 60 : 90;
+    const olOn = (cam.x - x) ** 2 + (cam.z - z) ** 2 < olDist * olDist;
+    if (olOn !== this.olOn) {
+      this.olOn = olOn;
+      for (const o of this.outlines) o.visible = olOn;
+    }
     const blobOn = this.game.level === 'low' && this.state !== 'respawn';
     this.blob.visible = blobOn;
     if (blobOn) {
@@ -535,31 +548,49 @@ export class Racer {
     const targetPitch = this.grounded ? 0 : clamp(-this.vy * 0.03, -0.4, 0.35);
     a.pitch = lerp(a.pitch, targetPitch, Math.min(1, dt * 8));
     v.group.rotation.set(a.pitch, 0, a.lean);
-    // nhịp chạy
+    // nhịp chạy: nảy, co giãn kiểu hoạt hình
     const sp = Math.abs(this.speed);
     const moving = this.grounded && sp > 1 && this.state !== 'respawn';
-    a.phase += dt * (moving ? 4 + sp * 0.32 : 2);
+    a.phase += dt * (moving ? 4 + sp * 0.32 : 2.2);
+    a.t = (a.t || 0) + dt;
     const hop = moving ? Math.abs(Math.sin(a.phase)) : 0;
     a.squash = lerp(a.squash, 0, Math.min(1, dt * 9));
     const charge = this.charging ? clamp(this.chargeT / CFG.chargeTime, 0, 1) : 0;
-    const sq = a.squash + charge * 0.35;
-    v.rig.position.y = hop * Math.min(0.35, sp * 0.015) - charge * 0.25;
-    v.rig.scale.set(1 + sq * 0.12, 1 - sq * 0.18, 1 + sq * 0.06);
+    // bay lên thì dài ra, rơi xuống hơi tròn lại
+    const airStretch = this.grounded ? 0 : clamp(this.vy * 0.022, -0.1, 0.24);
+    a.stretch = lerp(a.stretch || 0, airStretch, Math.min(1, dt * 10));
+    const contact = moving ? Math.pow(1 - hop, 4) * Math.min(1, sp / 14) * 0.35 : 0;
+    const breathe = moving || !this.grounded ? 0 : Math.sin(a.t * 2.6) * 0.06;
+    const sq = a.squash + charge * 0.42 + contact - a.stretch * 1.6 - breathe;
+    v.rig.position.y = hop * Math.min(0.45, sp * 0.02) - charge * 0.25;
+    v.rig.scale.set(1 + sq * 0.13, 1 - sq * 0.2, 1 + sq * 0.08);
+    // đầu lắc theo nhịp, nghiêng vào khúc cua, ngẩng lên khi bay
+    const hd = v.head.rotation;
+    hd.x = lerp(hd.x, moving ? -Math.cos(a.phase * 2) * 0.07 : this.grounded ? Math.sin(a.t * 1.3) * 0.05 : -0.18 + a.stretch * -0.4, Math.min(1, dt * 10));
+    hd.z = lerp(hd.z, -a.lean * 1.2 + (moving ? 0 : Math.sin(a.t * 0.9) * 0.07), Math.min(1, dt * 8));
+    hd.y = lerp(hd.y, steer * 0.22, Math.min(1, dt * 6));
     // chân
     const airPose = this.grounded ? 0 : 1;
     for (const l of v.legs) {
       const stride = moving ? Math.sin(a.phase) * 0.55 : 0;
-      l.hip.rotation.x = lerp(-0.15 + stride * 0.6 - charge * 0.3, 0.9, airPose);
-      l.knee.rotation.x = lerp(0.2 - stride * 0.8 + charge * 0.5, -0.9, airPose);
+      l.hip.rotation.x = lerp(-0.15 + stride * 0.6 - charge * 0.3, 0.95, airPose);
+      l.knee.rotation.x = lerp(0.2 - stride * 0.8 + charge * 0.5, -1.0, airPose);
+      l.hip.rotation.z = lerp(0, l.side * 0.25, airPose);
     }
     for (const ar of v.arms) {
-      ar.g.rotation.x = moving ? Math.sin(a.phase + Math.PI) * 0.5 : lerp(0, -0.7, airPose);
+      ar.g.rotation.x = moving ? Math.sin(a.phase + Math.PI) * 0.55 : lerp(Math.sin(a.t * 2.6 + ar.side) * 0.05, -0.9, airPose);
+      ar.g.rotation.z = lerp(0, -ar.side * 0.35, airPose);
     }
-    // mắt chớp
+    // mắt: chớp, nheo cười khi đang tăng tốc
     a.blinkT -= dt;
     const blink = a.blinkT < 0.12;
     if (a.blinkT < 0) a.blinkT = 2 + Math.random() * 4;
-    for (const e of v.eyes) e.lid.position.y = blink ? 0.02 : 0.12;
+    const happy = this.boostT > 0 || this.finished;
+    const lidTarget = blink ? 1.5 : happy ? 0.45 : this.stunT > 0 || this.spinT > 0 ? 0.9 : -1.3;
+    a.lid = lerp(a.lid ?? -1.3, lidTarget, Math.min(1, dt * (blink ? 40 : 12)));
+    for (const e of v.eyes) e.lid.rotation.x = a.lid;
+    // cờ phía sau yên bay phần phật
+    if (v.flag) v.flag.rotation.y = Math.sin(a.t * (7 + sp * 0.25)) * (0.18 + Math.min(0.4, sp * 0.012));
     // má phồng khi ăn
     a.cheek = Math.max(0, a.cheek - dt * 1.6);
     for (const ch of v.cheeks) ch.scale.setScalar(0.01 + a.cheek * 0.32);
@@ -591,11 +622,22 @@ export class Racer {
         r.group.rotation.set(lerp(-Math.PI / 2, 0, u), 0, lerp(0.8, 0, u));
       }
     } else {
-      r.group.position.set(0, 0.12, -0.05);
-      r.group.rotation.set(this.grounded ? 0.08 : -0.15, 0, -a.lean * 1.5 - a.driftVis * 0.3);
+      // người cưỡi nảy theo ếch (trễ nhịp một chút), nghiêng người khi chạy nhanh
+      const rb = moving ? Math.abs(Math.sin(a.phase - 0.7)) * Math.min(0.14, sp * 0.007) : Math.sin(a.t * 2.6 + 0.6) * 0.015;
+      r.group.position.set(0, 0.12 + rb, -0.05);
+      r.group.rotation.set(this.grounded ? 0.06 + Math.min(0.14, sp * 0.005) : -0.18, 0, -a.lean * 1.5 - a.driftVis * 0.3);
+      r.head.rotation.set(moving ? Math.sin(a.phase * 2 - 1) * 0.06 : Math.sin(a.t * 1.1) * 0.05, steer * 0.35, -a.lean * 0.8);
       const flick = this.immuneT > 0 && Math.floor(time * 12) % 2 === 0;
       r.group.visible = !flick;
-      for (const arm of r.arms) arm.rotation.x = -0.1 + Math.sin(a.phase) * 0.05;
+      // giơ tay reo khi tăng tốc, về đích hoặc bay cao
+      const cheer = happy || (!this.grounded && this.vy > 6) ? 1 : 0;
+      a.cheer = lerp(a.cheer || 0, cheer, Math.min(1, dt * 8));
+      let k = 0;
+      for (const arm of r.arms) {
+        const s2 = k++ ? 1 : -1;
+        arm.rotation.x = lerp(-0.1 + Math.sin(a.phase) * 0.06, -2.3 + Math.sin(a.t * 14 + s2) * 0.15, a.cheer);
+        arm.rotation.z = lerp(0, s2 * 0.5, a.cheer);
+      }
     }
     if (this.state !== 'knocked') r.group.visible = !(this.immuneT > 0 && this.immuneT < 1.9 && Math.floor(time * 12) % 2 === 0);
     else r.group.visible = true;
