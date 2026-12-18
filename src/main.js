@@ -10,6 +10,7 @@ import { Audio } from './audio.js';
 import { FX } from './fx.js';
 import { HUD, fmtTime } from './hud.js';
 import { makeStork, makeFrog, makeRider } from './models.js';
+import { Touch } from './touch.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -142,7 +143,7 @@ class Game {
     F.on = on ?? !F.on;
     document.getElementById('fps').classList.toggle('show', F.on);
     if (!F.on) document.getElementById('fps').className = '';
-    document.querySelectorAll('.fps-btn').forEach((b) => (b.textContent = F.on ? 'Ẩn FPS (F)' : 'Hiện FPS (F)'));
+    document.querySelectorAll('.fps-btn').forEach((b) => (b.innerHTML = (F.on ? 'Ẩn FPS' : 'Hiện FPS') + ' <span class="desk-only">(F)</span>'));
   }
 
   initRenderer() {
@@ -166,6 +167,13 @@ class Game {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // màn hình dọc: mở rộng góc nhìn để vẫn thấy hai bên đường (tối đa 100 độ)
+    const a = w / h;
+    this.fovBase = clamp((2 * Math.atan(Math.tan((88 * Math.PI) / 360) / a) * 180) / Math.PI, 70, a < 0.9 ? 92 : 100);
+    document.body.classList.toggle('portrait', a < 0.9);
+    // màn hình dọc: đẩy hình xuống để ếch nằm thấp hơn, thấy đường phía trước nhiều hơn
+    if (a < 0.9) this.camera.setViewOffset(w, h, 0, -Math.round(h * 0.1), w, h);
+    else this.camera.clearViewOffset();
     if (this.fx) this.fx.setScale(h * this.pixelRatio);
     const s = Math.min(w / 1280, h / 720);
     document.documentElement.style.setProperty('--ui', String(clamp(s, 0.6, 1.4)));
@@ -209,6 +217,7 @@ class Game {
     this.combat = new Combat(this);
     this.insects = new Insects(this);
     this.hud = this.hud || new HUD(this);
+    this.touch = this.touch || new Touch(this);
     this.storks = [];
     this.raceTime = 0;
     this.cdT = 0;
@@ -289,6 +298,8 @@ class Game {
     });
     window.addEventListener('blur', () => { this.keys = {}; if (this.phase === 'race') this.togglePause(true); });
     this.canvas.addEventListener('mousedown', (e) => {
+      // trên màn cảm ứng trình duyệt có thể giả lập thêm cú bấm chuột sau mỗi lần chạm: bỏ qua
+      if (this.touch && (this.touch.on || performance.now() - this.touch.lastTouch < 1200)) return;
       this.audio.init();
       if (e.button === 0) this.edges.tongue = true;
       if (e.button === 2) this.edges.item = true;
@@ -308,6 +319,15 @@ class Game {
     inp.jumpDown = !!e.jump;
     inp.drift = !!k.drift;
     inp.back = !!k.down;
+    const T = this.touch;
+    if (T && T.on) {
+      // cảm ứng: ếch tự chạy, kéo cần lái xuống để phanh hoặc lùi
+      inp.throttle = T.brake ? -1 : 1;
+      if (T.steer) inp.steer = T.steer;
+      inp.back = inp.back || T.brake;
+      this.aimOff = -T.steer * 0.6 * CFG.tongue.coneHalf * (Math.PI / 180);
+      T.go = false;
+    }
     if (this.racing && P.finished) { this.edges = {}; return; }
     if (e.tongue && this.racing) {
       const sh = P.incoming;
@@ -325,6 +345,7 @@ class Game {
     this.last = now;
     this.autoTick(dt);
     this.fpsTick(dt);
+    if (this.touch) this.touch.update();
     if (dt > 0.1) dt = 0.1;
     this.adaptResolution(dt);
     if (this.phase === 'paused') { this.renderer.render(this.root, this.camera); return; }
@@ -389,7 +410,7 @@ class Game {
         const P = this.player;
         if (this.firstPress !== null) {
           if (this.firstPress >= 2.7) { P.setBoost(CFG.startBoost[0], CFG.startBoost[1]); this.hud.flash('Xuất phát vọt!', 'lime'); this.audio.play('boost', P); }
-          else { P.slipT = CFG.startSlip; this.hud.flash('Bấm sớm quá, ếch trượt chân!', 'red'); }
+          else { P.slipT = CFG.startSlip; this.hud.flash(this.touch && this.touch.on ? 'Chạm sớm quá, ếch trượt chân!' : 'Bấm sớm quá, ếch trượt chân!', 'red'); }
           this.startJudged = true;
         } else this.startJudged = false;
         for (const r of this.racers) {
@@ -402,7 +423,7 @@ class Game {
       return;
     }
     this.raceTime += dt;
-    if (!this.startJudged && this.raceTime < 0.15 && this.keys.up) {
+    if (!this.startJudged && this.raceTime < 0.15 && (this.keys.up || (this.touch && this.touch.go))) {
       this.startJudged = true;
       this.player.setBoost(CFG.startBoost[0], CFG.startBoost[1]);
       this.hud.flash('Xuất phát vọt!', 'lime');
@@ -542,7 +563,7 @@ class Game {
       const cz = p.z - Math.cos(cy + ang) * lerp(9, dist, e);
       cam.position.set(cx, p.y + lerp(2.2, height, e), cz);
       cam.lookAt(p.x + fx * 6 * e, p.y + 1.6, p.z + fz * 6 * e);
-      cam.fov = 70;
+      cam.fov = this.fovBase;
       cam.updateProjectionMatrix();
       this.camInit = true;
       this.camPos = cam.position.clone();
@@ -570,7 +591,7 @@ class Game {
     }
     cam.lookAt(p.x + fx * 6, Math.max(p.y, 0.3) + 1.3, p.z + fz * 6);
     const sp = Math.max(0, P.speed) / P.st.maxSpeed;
-    const fov = 70 + clamp(sp - 0.6, 0, 0.8) * 12 + (P.boostT > 0 ? 5 : 0);
+    const fov = this.fovBase + clamp(sp - 0.6, 0, 0.8) * 12 + (P.boostT > 0 ? 5 : 0);
     cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
     cam.updateProjectionMatrix();
   }
@@ -616,7 +637,7 @@ class Game {
     document.getElementById('p-menu').onclick = () => this.toMenu();
     document.getElementById('r-again').onclick = () => this.startRace();
     document.getElementById('r-menu').onclick = () => this.toMenu();
-    document.getElementById('mute').onclick = () => { this.audio.init(); this.audio.setMuted(!this.audio.muted); document.getElementById('mute').textContent = this.audio.muted ? 'Bật tiếng (M)' : 'Tắt tiếng (M)'; };
+    document.getElementById('mute').onclick = () => { this.audio.init(); this.audio.setMuted(!this.audio.muted); document.getElementById('mute').innerHTML = (this.audio.muted ? 'Bật tiếng' : 'Tắt tiếng') + ' <span class="desk-only">(M)</span>'; };
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'race') this.togglePause(true); });
   }
 

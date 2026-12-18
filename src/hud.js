@@ -223,7 +223,14 @@ export class HUD {
     const ch = P.charging ? Math.min(1, P.chargeT / CFG.chargeTime) : 0;
     el.charge.classList.toggle('on', P.charging);
     el.cbar.style.width = ch * 100 + '%';
-    el.cl.textContent = P.charging ? (ch >= 1 ? 'Tối đa! Thả Space để nhảy' : 'Đang tích lực…') : 'Giữ Space: nhảy tích lực';
+    const tc = g.touch && g.touch.on;
+    el.cl.textContent = P.charging ? (ch >= 1 ? (tc ? 'Tối đa! Thả nút Nhảy' : 'Tối đa! Thả Space để nhảy') : 'Đang tích lực…') : tc ? 'Giữ nút Nhảy: nhảy tích lực' : 'Giữ Space: nhảy tích lực';
+    if (tc !== this.lastTc) {
+      this.lastTc = tc;
+      el.warn.textContent = tc ? 'LƯỠI ĐANG TỚI! Nhảy để né, hoặc bấm Lưỡi đúng lúc để cắn' : 'LƯỠI ĐANG TỚI! Nhảy để né, hoặc bấm chuột trái đúng lúc để cắn';
+      el.knock.textContent = tc ? 'Bấm Nhảy để leo lên yên nhanh hơn!' : 'Bấm Space để leo lên yên nhanh hơn!';
+      this.root.querySelector('.keyhint').innerHTML = tc ? 'Chạm ô này để dùng vật phẩm<br>Kéo cần lái xuống khi dùng: bắn ra sau' : 'Phím E hoặc chuột phải: dùng vật phẩm<br>Giữ S khi dùng: bắn ra sau';
+    }
     // buff
     el.buff.classList.toggle('show', P.flyStacks > 0);
     if (P.flyStacks > 0) {
@@ -248,13 +255,14 @@ export class HUD {
     const g = this.g, el = this.el;
     let h = '';
     const rt = g.raceTime;
-    if (g.phase === 'countdown') h = 'Bấm W đúng lúc số 1 biến mất để xuất phát vọt. Bấm sớm quá thì ếch trượt chân.';
+    const tc = g.touch && g.touch.on;
+    if (g.phase === 'countdown') h = tc ? 'Chạm vùng lái bên trái đúng lúc số 1 biến mất để xuất phát vọt. Chạm sớm quá thì ếch trượt chân.' : 'Bấm W đúng lúc số 1 biến mất để xuất phát vọt. Bấm sớm quá thì ếch trượt chân.';
     else if (g.racing && g.player.laps <= 0 && !g.player.finished) {
-      if (rt < 6) h = 'W/↑ chạy · A/D lái · Space nhảy (giữ để nhảy cao hơn)';
-      else if (rt < 12) h = 'Chuột trái: phóng lưỡi kéo người trong nón hồng · rê chuột để chọn mục tiêu';
-      else if (rt < 18) h = 'Shift + lái: trượt bụng ở khúc cua, thả ra để tăng tốc';
-      else if (rt < 24) h = 'Chạy qua Bông Súng Bí Ẩn để nhận vật phẩm · E để dùng';
-      else if (rt < 30) h = 'Bấm Space ngay trước khi chạm đất để Đáp Chuẩn và lấy thêm tốc độ';
+      if (rt < 6) h = tc ? 'Ếch tự chạy · kéo ngang bên trái để lái · giữ Nhảy để nhảy cao hơn' : 'W/↑ chạy · A/D lái · Space nhảy (giữ để nhảy cao hơn)';
+      else if (rt < 12) h = tc ? 'Nút Lưỡi: kéo người trong nón hồng · lái nhẹ để chọn mục tiêu' : 'Chuột trái: phóng lưỡi kéo người trong nón hồng · rê chuột để chọn mục tiêu';
+      else if (rt < 18) h = tc ? 'Giữ Trượt bụng khi vào cua, thả ra để tăng tốc' : 'Shift + lái: trượt bụng ở khúc cua, thả ra để tăng tốc';
+      else if (rt < 24) h = tc ? 'Chạy qua Bông Súng Bí Ẩn để nhận vật phẩm · chạm ô vật phẩm để dùng' : 'Chạy qua Bông Súng Bí Ẩn để nhận vật phẩm · E để dùng';
+      else if (rt < 30) h = tc ? 'Bấm Nhảy ngay trước khi chạm đất để Đáp Chuẩn và lấy thêm tốc độ' : 'Bấm Space ngay trước khi chạm đất để Đáp Chuẩn và lấy thêm tốc độ';
       else if (rt < 38) h = 'Nhảy lên đớp ruồi xanh để nhảy cao hơn · muỗi cho bạn nhảy đôi';
     }
     if (h !== this.lastHint) {

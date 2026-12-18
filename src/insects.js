@@ -92,7 +92,7 @@ export class Insects {
             r.doubleJump = true;
             r.mosqT = CFG.mosquito.dur;
             g.fx.burst(b.x, b.y, b.z, 0x7fd8ff, 14, 3);
-            if (r.isPlayer) g.hud.flash('Ăn muỗi! Bấm Space trên không để nhảy đôi', 'cyan');
+            if (r.isPlayer) g.hud.flash(g.touch && g.touch.on ? 'Ăn muỗi! Bấm Nhảy trên không để nhảy đôi' : 'Ăn muỗi! Bấm Space trên không để nhảy đôi', 'cyan');
           }
           break;
         }

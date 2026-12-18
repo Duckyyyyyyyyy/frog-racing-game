@@ -2,7 +2,11 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#16292b">
 <title>Đua Ếch Đầm Lầy – bản chơi thử</title>
 <meta name="claude:search" content="Game đua ếch 3D chơi trên trình duyệt bằng Three.js: cưỡi ếch, nhảy tích lực, phóng lưỡi kéo đối thủ, vật phẩm, côn trùng và 7 đối thủ AI trên đường Đầm Sen Bình Minh.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,6 +16,8 @@
 :root{--panel:rgba(15,42,46,.88);--yellow:#F5C451;--pink:#F28FB0;--lime:#A8E05F;--cream:#F4F1E6;--border:#3A6B6F;--bar:#2A4E52;--ui:1}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#1a2a2c;font-family:"Be Vietnam Pro",system-ui,sans-serif;color:var(--cream);user-select:none;-webkit-user-select:none}
+#c{touch-action:none}
+html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#16292b;z-index:50;font-size:20px;transition:opacity .4s}
 #loading.hide{opacity:0;pointer-events:none}
@@ -125,6 +131,7 @@ body.racing #hud{display:block}
 #menu .right td{padding:3px 0;vertical-align:top}
 #menu .right td:first-child{white-space:nowrap;padding-right:10px;color:var(--yellow);font-weight:700}
 .note{font-size:12px;opacity:.7}
+#menu .playrow{position:sticky;bottom:0;z-index:2;padding:12px 0 2px;background:linear-gradient(rgba(15,42,46,0),rgba(15,42,46,.97) 30%)}
 #pause,#results{align-items:center;justify-content:center;background:rgba(10,24,26,.6);backdrop-filter:blur(3px)}
 .card{background:rgba(15,42,46,.96);border:2px solid var(--border);border-radius:18px;padding:22px 26px;min-width:360px;display:flex;flex-direction:column;gap:12px;align-items:center}
 .card h2{font-family:"Baloo 2";font-weight:800;font-size:44px;margin:0;color:var(--yellow);line-height:1}
@@ -134,6 +141,89 @@ body.racing #hud{display:block}
 #r-table td i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
 #r-table tr.me td{background:var(--yellow);color:#0F2A2E;font-weight:700}
 #r-table td:last-child,#r-table th:last-child{text-align:right}
+
+/* ---------- Cảm ứng ---------- */
+#touch{display:none;position:fixed;inset:0;z-index:15;pointer-events:none;touch-action:none;-webkit-touch-callout:none}
+body.touch.racing #touch{display:block}
+#touch .t-zone{position:absolute;left:0;top:22%;bottom:0;width:48%;pointer-events:auto;touch-action:none}
+#touch .t-tip{position:absolute;left:calc(24px + env(safe-area-inset-left));bottom:calc(30px + env(safe-area-inset-bottom));font-size:13px;line-height:1.35;background:rgba(15,42,46,.6);border:1.5px dashed rgba(244,241,230,.45);border-radius:14px;padding:10px 14px;opacity:.9;transition:opacity .4s}
+#touch .t-zone.used .t-tip{opacity:0}
+#touch .t-base{position:absolute;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;background:rgba(15,42,46,.35);border:2.5px solid rgba(244,241,230,.55);display:none;pointer-events:none}
+#touch .t-base.on{display:block}
+#touch .t-knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(245,196,81,.9);box-shadow:0 3px 10px rgba(0,0,0,.35)}
+#touch .t-btns{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:236px;height:212px;pointer-events:none}
+#touch .t-b{all:unset;position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-family:"Baloo 2",sans-serif;font-weight:800;line-height:1;color:#0F2A2E;box-shadow:0 4px 0 rgba(0,0,0,.28),0 0 0 3px rgba(255,255,255,.55) inset;-webkit-tap-highlight-color:transparent}
+#touch .t-b.down{transform:translateY(3px) scale(.95);box-shadow:0 1px 0 rgba(0,0,0,.28),0 0 0 3px rgba(255,255,255,.7) inset;filter:brightness(1.1)}
+#touch .t-jump{right:0;bottom:0;width:104px;height:104px;background:var(--lime);font-size:24px}
+#touch .t-tongue{right:118px;bottom:6px;width:82px;height:82px;font-size:19px;--cd:1;background:conic-gradient(var(--pink) calc(var(--cd)*360deg),rgba(120,80,95,.85) 0)}
+#touch .t-tongue span{display:flex;align-items:center;justify-content:center;width:66px;height:66px;border-radius:50%;background:rgba(15,42,46,.82);color:var(--pink)}
+#touch .t-tongue.ready span{background:var(--pink);color:#0F2A2E}
+#touch .t-drift{right:14px;bottom:122px;width:78px;height:78px;background:var(--yellow);font-size:15px}
+#touch .t-look{right:120px;bottom:104px;width:58px;height:58px;background:rgba(244,241,230,.85);font-size:12px}
+#touch .t-pause{all:unset;position:absolute;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);width:44px;height:44px;border-radius:50%;background:rgba(15,42,46,.8);border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;gap:6px;pointer-events:auto;touch-action:none}
+#touch .t-pause i{display:block;width:5px;height:16px;border-radius:2px;background:var(--cream)}
+body.touch #hud .stand,body.touch #hud .keyhint,body.touch #hud .tongue{display:none}
+body.touch #hud .itembox{pointer-events:auto;cursor:pointer}
+body.touch #hud .tl{left:calc(14px*var(--ui) + env(safe-area-inset-left));top:calc(10px*var(--ui) + env(safe-area-inset-top))}
+body.touch #hud .tr{right:calc(14px*var(--ui) + env(safe-area-inset-right));top:calc(10px*var(--ui) + env(safe-area-inset-top))}
+body.touch #hud .bl{bottom:auto;top:calc(190px*var(--ui) + env(safe-area-inset-top));left:calc(14px*var(--ui) + env(safe-area-inset-left))}
+body.touch #hud #h-map{width:calc(150px*var(--ui));height:calc(128px*var(--ui))}
+body.touch #hud .br{bottom:auto;top:calc(190px*var(--ui) + env(safe-area-inset-top));right:calc(14px*var(--ui) + env(safe-area-inset-right))}
+body.touch #hud .speed{font-size:calc(52px*var(--ui))}
+body.touch #hud .hint{white-space:normal;width:max-content;max-width:min(560px,60vw);text-align:center;bottom:auto;top:calc(64px + env(safe-area-inset-top))}
+body.touch #hud .charge{bottom:calc(20px + env(safe-area-inset-bottom));width:min(260px,34vw)}
+body.touch #hud .cone{bottom:calc(150px*var(--ui) + 40px)}
+body.touch #hud .flash,body.touch #hud .warn,body.touch #hud .knock{white-space:normal;max-width:80vw;text-align:center}
+/* màn hình dọc */
+body.touch.portrait #touch .t-zone{width:52%;top:45%}
+body.touch.portrait #hud .bl{top:calc(170px*var(--ui) + env(safe-area-inset-top))}
+body.touch.portrait #hud .hint{max-width:86vw;top:calc(196px + env(safe-area-inset-top));bottom:auto}
+body.touch.portrait #touch .t-tip{max-width:140px;font-size:12px}
+body.touch.portrait #hud .rank{font-size:64px}
+body.touch.portrait #hud .itembox{width:76px;height:76px}
+body.touch.portrait #hud .itemname{font-size:12px}
+body.touch.portrait #hud .big{font-size:64px}
+body.touch.portrait #hud .cone{width:300px;bottom:260px}
+/* menu và bảng kết quả trên màn nhỏ */
+.touch-only{display:none}
+span.desk-only{display:inline}
+body.touch .touch-only{display:block}
+body.touch .desk-only{display:none}
+@media (max-width:900px),(max-height:560px){
+  #menu{padding:calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));background:linear-gradient(90deg,rgba(15,42,46,.95) 0,rgba(15,42,46,.86) 60%,rgba(15,42,46,.25) 100%);overflow:auto;-webkit-overflow-scrolling:touch}
+  #menu .left{width:min(640px,100%);overflow:visible;gap:10px}
+  #menu h1{font-size:40px}
+  #menu .sub{font-size:13px}
+  #menu .right{display:none}
+  .frog{padding:6px}
+  .frog span{min-height:0;font-size:10.5px}
+  .frog .stats div{grid-template-columns:48px 1fr;font-size:9.5px}
+  .btn.primary{font-size:22px;padding:8px 28px}
+  .seg button,.btn{padding:8px 14px}
+  .card{min-width:0;max-width:94vw;padding:16px;max-height:92vh;overflow:auto}
+  .card h2{font-size:34px}
+  #r-table{min-width:0;font-size:12.5px}
+  #r-table td,#r-table th{padding:5px 6px}
+}
+@media (max-height:560px) and (orientation:landscape){
+  #frogs{grid-template-columns:repeat(4,1fr)}
+  .frog .stats{display:none}
+  .frog span{display:none}
+  .card{padding:10px 16px;max-height:96vh}
+  .card h2{font-size:26px;margin:0 0 4px}
+  .card p{margin:2px 0 6px;font-size:13px}
+  #r-table td,#r-table th{padding:2px 6px}
+}
+@media (orientation:portrait) and (max-width:700px){
+  #menu{background:rgba(15,42,46,.9)}
+  #frogs{grid-template-columns:repeat(2,1fr)}
+  .frog .stats{display:none}
+  .frog span{min-height:0}
+  #menu .playrow{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));z-index:2;margin:0 -14px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(15,42,46,0),rgba(15,42,46,.97) 30%)}
+  #r-table th:nth-child(4),#r-table td:nth-child(4){display:none}
+}
+.touchnote{font-size:13px;line-height:1.5;background:rgba(15,42,46,.75);border:1.5px solid var(--border);border-radius:12px;padding:10px 12px}
+.touchnote b{color:var(--yellow)}
 </style>
 </head>
 <body>
@@ -146,7 +236,7 @@ body.racing #hud{display:block}
   <div class="left">
     <div>
       <h1>Đua Ếch Đầm Lầy</h1>
-      <div class="sub">Bản chơi thử 0.3 · Đường đua Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
+      <div class="sub">Bản chơi thử 0.4 · Đường đua Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
     </div>
     <h3>Chọn ếch</h3>
     <div id="frogs"></div>
@@ -154,8 +244,9 @@ body.racing #hud{display:block}
       <div><h3>Độ khó</h3><div class="seg" id="diff"><button data-v="de">Dễ</button><button data-v="thuong">Thường</button><button data-v="kho">Khó</button></div></div>
       <div><h3>Đồ họa</h3><div class="seg" id="qual"><button data-v="auto">Tự động</button><button data-v="low">Thấp</button><button data-v="medium">Vừa</button><button data-v="high">Cao</button></div></div>
     </div>
-    <div class="row"><button class="btn primary" id="play">Chơi ngay</button><button class="btn" id="mute">Tắt tiếng (M)</button><button class="btn fps-btn">Hiện FPS (F)</button></div>
-    <div class="note">Chơi bằng bàn phím và chuột. Bấm vào khung game trước để nhận phím.</div>
+    <div class="row playrow"><button class="btn primary" id="play">Chơi ngay</button><button class="btn" id="mute">Tắt tiếng <span class="desk-only">(M)</span></button><button class="btn fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div>
+    <div class="note desk-only">Chơi bằng bàn phím và chuột. Bấm vào khung game trước để nhận phím. Trên điện thoại sẽ có nút cảm ứng.</div>
+    <div class="touchnote touch-only"><b>Điều khiển cảm ứng:</b> ếch tự chạy · chạm và kéo ngang nửa bên trái để lái, kéo xuống để phanh · <b>Nhảy</b> giữ để nhảy cao · <b>Lưỡi</b> kéo đối thủ · <b>Trượt bụng</b> giữ khi vào cua · chạm ô vật phẩm góc trên để dùng. Xoay ngang máy để nhìn rộng hơn.</div>
   </div>
   <div class="right">
     <table>
@@ -171,7 +262,7 @@ body.racing #hud{display:block}
   </div>
 </div>
 
-<div id="pause" class="overlay"><div class="card"><h2>Tạm dừng</h2><div class="row"><button class="btn primary" id="p-resume">Tiếp tục</button><button class="btn" id="p-restart">Đua lại</button><button class="btn" id="p-menu">Về menu</button></div><div class="row" style="margin-top:10px"><button class="btn fps-btn">Hiện FPS (F)</button></div></div></div>
+<div id="pause" class="overlay"><div class="card"><h2>Tạm dừng</h2><div class="row"><button class="btn primary" id="p-resume">Tiếp tục</button><button class="btn" id="p-restart">Đua lại</button><button class="btn" id="p-menu">Về menu</button></div><div class="row" style="margin-top:10px"><button class="btn fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div></div></div>
 
 <div id="results" class="overlay"><div class="card"><h2 id="r-title">Về đích!</h2><div id="r-sub" class="sub"></div><table id="r-table"></table><div class="row"><button class="btn primary" id="r-again">Đua lại</button><button class="btn" id="r-menu">Về menu</button></div></div></div>
 
