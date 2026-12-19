@@ -213,7 +213,7 @@ class Game {
     const m = MAPS[this.mapIdx];
     document.querySelectorAll('#map button').forEach((x) => x.classList.toggle('sel', +x.dataset.v === this.mapIdx));
     const sub = document.querySelector('#menu .sub');
-    if (sub) sub.textContent = `Bản chơi thử 0.5 · ${m.name} · 3 vòng · 8 tay đua`;
+    if (sub) sub.textContent = `Bản chơi thử 0.6 · ${m.name} · 3 vòng · 8 tay đua`;
     const d = document.getElementById('map-desc');
     if (d) d.textContent = m.desc;
   }
@@ -643,7 +643,8 @@ class Game {
     FROGS.forEach((f, k) => {
       const b = document.createElement('button');
       b.className = 'frog' + (k === this.cfg.frog ? ' sel' : '');
-      b.innerHTML = `<i style="background:${f.skin}"></i><b>${f.name}</b><span>${f.role}</span><div class="stats">${f.s
+      const sw = f.animal === 'zebra' || f.animal === 'tiger' ? `repeating-linear-gradient(100deg,${f.skin} 0 4px,${f.spot} 4px 7px)` : f.animal === 'giraffe' || f.animal === 'deer' ? `radial-gradient(circle at 34% 36%,${f.spot} 0 3px,transparent 3.5px),radial-gradient(circle at 68% 62%,${f.spot} 0 3px,${f.skin} 3.5px)` : `linear-gradient(135deg,${f.skin} 55%,${f.acc || f.spot} 56%)`;
+      b.innerHTML = `<i style="background:${sw}"></i><b>${f.name}</b><span>${f.role}</span><div class="stats">${f.s
         .map((v, j) => `<div><label>${labels[j]}</label><em><u style="width:${v * 10}%"></u></em></div>`)
         .join('')}</div>`;
       b.onclick = () => {

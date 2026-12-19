@@ -1,6 +1,6 @@
 # Đua Ếch Đầm Lầy – bản chơi thử 0.1
 
-Game đua ếch 3D chạy trên trình duyệt, viết bằng Three.js 0.160: cưỡi ếch, nhảy tích lực, phóng lưỡi kéo đối thủ, vật phẩm, côn trùng và 7 đối thủ AI trên 3 đường đua: Đầm Sen Bình Minh, Kênh Dừa Trưa Hè và Suối Nấm Hoàng Hôn (chọn ở menu).
+Game đua ếch 3D chạy trên trình duyệt, viết bằng Three.js 0.160: cưỡi ếch, nhảy tích lực, phóng lưỡi kéo đối thủ, vật phẩm, côn trùng và 7 đối thủ AI, 8 chú ếch mang dáng thú khác (ngựa vằn, sư tử, hươu, hổ, hươu cao cổ, thỏ, trâu, chim) trên 3 đường đua: Đầm Sen Bình Minh, Kênh Dừa Trưa Hè và Suối Nấm Hoàng Hôn (chọn ở menu).
 
 ## Cấu trúc
 

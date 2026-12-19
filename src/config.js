@@ -89,14 +89,14 @@ export const ITEM_ODDS = {
 
 // 8 loài ếch: tổng chỉ số 33 (tốc độ, tăng tốc, lái, nhảy, lưỡi, cân nặng)
 export const FROGS = [
-  { id: 'xanhdong', name: 'Ếch Xanh Đồng', role: 'Cân bằng, dễ chơi', s: [6, 6, 6, 5, 5, 5], skin: '#4f9a3a', spot: '#2c5620', belly: '#ece4ad', eye: '#c9a43a' },
-  { id: 'caymatdo', name: 'Ếch Cây Mắt Đỏ', role: 'Nhảy cao, hợp đường tắt', s: [5, 6, 6, 9, 4, 3], skin: '#62c043', spot: '#3d8f2c', belly: '#f2e2a4', eye: '#d8231f', slim: true },
-  { id: 'coctia', name: 'Cóc Tía', role: 'Nặng, húc người', s: [7, 4, 4, 4, 5, 9], skin: '#7a4e9c', spot: '#4a2b66', belly: '#cdb3dd', eye: '#e0a030', warty: true, bulky: 1.12 },
-  { id: 'phitieu', name: 'Ếch Phi Tiêu Lam', role: 'Nhẹ, linh hoạt', s: [6, 8, 7, 4, 6, 2], skin: '#2f7fd2', spot: '#0b1a36', belly: '#2b6fbd', eye: '#111111', dots: true, slim: true },
-  { id: 'enhuong', name: 'Ễnh Ương Bụng Bự', role: 'Lưỡi dài, chuyên kéo người', s: [5, 4, 5, 4, 9, 6], skin: '#8b8a3e', spot: '#5a5822', belly: '#f0e7b2', eye: '#c08a2a', bulky: 1.15 },
-  { id: 'thuytinh', name: 'Ếch Thủy Tinh', role: 'Bứt tốc nhanh sau khi ngã', s: [5, 9, 7, 6, 4, 2], skin: '#9fe39a', spot: '#d6ffd0', belly: '#d9f2d2', eye: '#e8d070', glass: true, slim: true },
-  { id: 'sungla', name: 'Ếch Sừng Lá Khô', role: 'Trâu bò, khó bị xô', s: [6, 4, 4, 5, 6, 8], skin: '#a8743c', spot: '#69421d', belly: '#dcc394', eye: '#c06a20', horns: true, bulky: 1.05 },
-  { id: 'baycanh', name: 'Ếch Bay Cánh Màng', role: 'Rơi chậm hơn 15%, bay xa', s: [6, 5, 6, 8, 5, 3], skin: '#3da36f', spot: '#1e5a3a', belly: '#f2f0c2', eye: '#d0a030', webbed: true, glide: 0.85 },
+  { id: 'xanhdong', name: 'Ếch Ngựa Vằn', role: 'Cân bằng, dễ chơi', s: [6, 6, 6, 5, 5, 5], animal: 'zebra', skin: '#f6f3ec', spot: '#26262c', belly: '#fffaf0', eye: '#6a4a2a', acc: '#26262c' },
+  { id: 'caymatdo', name: 'Ếch Sừng Hươu', role: 'Nhảy cao, hợp đường tắt', s: [5, 6, 6, 9, 4, 3], animal: 'deer', skin: '#c98a4e', spot: '#fff4e0', belly: '#f6e6c8', eye: '#5a3418', acc: '#f0dcb4', slim: true },
+  { id: 'coctia', name: 'Ếch Sư Tử', role: 'Nặng, húc người', s: [7, 4, 4, 4, 5, 9], animal: 'lion', skin: '#eab24c', spot: '#c9862e', belly: '#f8e4b4', eye: '#d08a20', acc: '#c4592a', bulky: 1.12 },
+  { id: 'phitieu', name: 'Ếch Hổ Vằn', role: 'Nhẹ, linh hoạt', s: [6, 8, 7, 4, 6, 2], animal: 'tiger', skin: '#f2892c', spot: '#2a1a14', belly: '#fff3e2', eye: '#6aa83a', acc: '#2a1a14', slim: true },
+  { id: 'enhuong', name: 'Ếch Hươu Cao Cổ', role: 'Lưỡi dài, chuyên kéo người', s: [5, 4, 5, 4, 9, 6], animal: 'giraffe', skin: '#f3c65e', spot: '#b9692c', belly: '#fff1cc', eye: '#7a4a20', acc: '#8a4a22', bulky: 1.15 },
+  { id: 'thuytinh', name: 'Ếch Tai Thỏ', role: 'Bứt tốc nhanh sau khi ngã', s: [5, 9, 7, 6, 4, 2], animal: 'rabbit', skin: '#f5eee8', spot: '#ffc4d2', belly: '#ffffff', eye: '#d0507a', acc: '#ffb3c6', slim: true },
+  { id: 'sungla', name: 'Ếch Trâu Rừng', role: 'Trâu bò, khó bị xô', s: [6, 4, 4, 5, 6, 8], animal: 'buffalo', skin: '#77707c', spot: '#5a5460', belly: '#c4bac0', eye: '#c06a20', acc: '#f1e6cc', bulky: 1.05 },
+  { id: 'baycanh', name: 'Ếch Cánh Chim', role: 'Rơi chậm hơn 15%, bay xa', s: [6, 5, 6, 8, 5, 3], animal: 'bird', skin: '#4aa6e2', spot: '#86c8f0', belly: '#f8f6e8', eye: '#2a2a2a', acc: '#ffffff', webbed: true, glide: 0.85 },
 ];
 
 export function frogStats(f) {

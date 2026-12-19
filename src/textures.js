@@ -250,34 +250,86 @@ export function shade(hex, amt) {
 
 // Da ếch kiểu hoạt hình: màu phẳng, đốm tròn gọn, bụng sáng dần (không vân nhiễu)
 export function toonSkinTexture(f, seed = 7) {
-  const [c, g] = canvas(256, 128);
+  // u chạy vòng quanh thân, v = 1 ở lưng (đầu ảnh), v = 0 ở bụng
+  const W = 256, H = 128;
+  const [c, g] = canvas(W, H);
   const r = rnd(seed);
+  const A = f.animal;
   g.fillStyle = f.skin;
-  g.fillRect(0, 0, 256, 128);
-  if (!f.glass) {
-    const n = f.dots ? 30 : f.warty ? 46 : 14;
-    for (let i = 0; i < n; i++) {
-      const x = r() * 256, y = 14 + r() * 62;
-      const rad = f.dots ? 3 + r() * 3 : f.warty ? 2 + r() * 3 : 6 + r() * 8;
-      g.fillStyle = f.warty ? shade(f.skin, 28) : f.spot;
-      for (const dx of [-256, 0, 256]) {
+  g.fillRect(0, 0, W, H);
+  const wrap = (fn) => { for (const dx of [-W, 0, W]) fn(dx); };
+  if (A === 'zebra' || A === 'tiger') {
+    // sọc dọc lượn sóng, đậm ở lưng rồi nhỏ dần xuống hông
+    const n = A === 'zebra' ? 18 : 12;
+    g.fillStyle = f.spot;
+    for (let k = 0; k < n; k++) {
+      const x0 = (k + r() * 0.3) * (W / n), w0 = (A === 'zebra' ? 6 : 4) + r() * 3;
+      const len = (A === 'zebra' ? 66 : 50) + r() * 18, ph = r() * 6.28, amp = 3 + r() * 3;
+      wrap((dx) => {
         g.beginPath();
-        if (f.dots || f.warty) g.arc(x + dx, y, rad, 0, Math.PI * 2);
-        else g.ellipse(x + dx, y, rad * 1.3, rad, 0, 0, Math.PI * 2);
+        for (let y = 0; y <= len; y += 4) { const t = y / len, x = x0 + dx + Math.sin(y * 0.09 + ph) * amp; g.lineTo(x - w0 * (1 - t * 0.85), y); }
+        for (let y = len; y >= 0; y -= 4) { const t = y / len, x = x0 + dx + Math.sin(y * 0.09 + ph) * amp; g.lineTo(x + w0 * (1 - t * 0.85), y); }
+        g.closePath();
         g.fill();
+      });
+      if (A === 'tiger' && r() < 0.6) {
+        // vạch ngắn xen giữa
+        const x1 = x0 + W / n / 2;
+        wrap((dx) => { g.beginPath(); g.ellipse(x1 + dx, 18 + r() * 20, 2.5, 10 + r() * 6, 0, 0, Math.PI * 2); g.fill(); });
       }
     }
+  } else if (A === 'giraffe') {
+    // mảng nâu bo góc, cách nhau bởi đường kem
+    g.fillStyle = f.belly;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = f.spot;
+    const cols = 10, rows = 3;
+    for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) {
+      const cw = W / cols, ch = 26;
+      const cx = (k + 0.5 + (j % 2) * 0.5) * cw + (r() - 0.5) * 5, cy = 8 + j * ch + ch / 2 + (r() - 0.5) * 4;
+      const pts = 7, rx = cw * 0.4, ry = ch * 0.4;
+      wrap((dx) => {
+        g.beginPath();
+        for (let q = 0; q < pts; q++) { const a = (q / pts) * Math.PI * 2 + 0.3, w = 0.85 + r() * 0.3; g.lineTo(cx + dx + Math.cos(a) * rx * w, cy + Math.sin(a) * ry * w); }
+        g.closePath();
+        g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = f.spot; g.stroke(); g.fill();
+      });
+    }
+  } else if (A === 'deer') {
+    // hai hàng chấm trắng dọc sống lưng như nai con
+    g.fillStyle = f.spot;
+    for (const [y0, n] of [[22, 14], [38, 18], [52, 12]]) for (let k = 0; k < n; k++) {
+      const x = (k + 0.5) * (W / n) + (r() - 0.5) * 5, y = y0 + (r() - 0.5) * 5, rr = 2.6 + r() * 1.6;
+      wrap((dx) => { g.beginPath(); g.ellipse(x + dx, y, rr * 1.2, rr, 0, 0, Math.PI * 2); g.fill(); });
+    }
+  } else if (A === 'bird') {
+    // lông vảy cá xếp lớp
+    g.fillStyle = f.spot;
+    for (let j = 0; j < 5; j++) for (let k = 0; k < 16; k++) {
+      const x = (k + (j % 2) * 0.5) * 16, y = 6 + j * 13;
+      wrap((dx) => { g.beginPath(); g.arc(x + dx, y, 7.5, 0, Math.PI); g.fill(); });
+    }
+    g.fillStyle = f.skin;
+    for (let j = 0; j < 5; j++) for (let k = 0; k < 16; k++) {
+      const x = (k + (j % 2) * 0.5) * 16, y = 6 + j * 13 - 2.5;
+      wrap((dx) => { g.beginPath(); g.arc(x + dx, y, 6, 0, Math.PI); g.fill(); });
+    }
   } else {
-    // ếch thủy tinh: vài chấm vàng nhỏ
-    g.fillStyle = '#f4f0b0';
-    for (let i = 0; i < 30; i++) { g.beginPath(); g.arc(r() * 256, 10 + r() * 70, 1.5 + r() * 1.5, 0, Math.PI * 2); g.fill(); }
+    // sư tử, thỏ, trâu: lưng đậm hơn một chút, lông mịn
+    const grd = g.createLinearGradient(0, 0, 0, 60);
+    grd.addColorStop(0, f.spot);
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalAlpha = A === 'rabbit' ? 0.25 : 0.7;
+    g.fillStyle = grd;
+    g.fillRect(0, 0, W, 60);
+    g.globalAlpha = 1;
   }
   // nửa dưới chuyển dần sang màu bụng
-  const grd = g.createLinearGradient(0, 70, 0, 110);
+  const grd = g.createLinearGradient(0, 72, 0, 108);
   grd.addColorStop(0, 'rgba(0,0,0,0)');
   grd.addColorStop(1, f.belly);
   g.fillStyle = grd;
-  g.fillRect(0, 70, 256, 58);
+  g.fillRect(0, 72, W, H - 72);
   const t = tex(c, 1);
   t.anisotropy = 4;
   return t;

@@ -27,13 +27,8 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
   g.add(rig);
   const bulk = f.bulky || 1;
   const slim = f.slim ? 0.93 : 1;
-  const skin = toonMat({
-    map: toonSkinTexture(f, seed * 13 + 5),
-    emissive: f.glass ? new THREE.Color(shade(f.skin, 30)) : new THREE.Color(0x000000),
-    emissiveIntensity: f.glass ? 0.22 : 1,
-    rim: 0.38,
-  });
-  const plainSkin = toonMat({ color: f.skin, rim: 0.38, emissive: f.glass ? new THREE.Color(shade(f.skin, 30)) : 0x000000, emissiveIntensity: f.glass ? 0.22 : 1 });
+  const skin = toonMat({ map: toonSkinTexture(f, seed * 13 + 5), rim: 0.38 });
+  const plainSkin = toonMat({ color: f.skin, rim: 0.38 });
   const belly = toonMat({ color: f.belly, rim: 0.2 });
   const dark = toonMat({ color: 0x3a1a1a, rim: 0 });
   dark.userData.noOutline = true;
@@ -46,7 +41,8 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
   shine.userData.noOutline = true;
   const blush = new THREE.MeshBasicMaterial({ color: 0xff8fa0, transparent: true, opacity: 0.7, depthWrite: false });
   blush.userData.noOutline = true;
-  const foot = toonMat({ color: f.webbed ? '#f29a46' : shade(f.skin, 26), rim: 0.3 });
+  const HOOF = { zebra: '#3a3a42', deer: '#6a4428', giraffe: '#6a4428', buffalo: '#3a3440', lion: '#d9964a', tiger: '#fff3e2', rabbit: '#ffd0dc' };
+  const foot = toonMat({ color: f.webbed ? '#f29a46' : HOOF[f.animal] || shade(f.skin, 26), rim: 0.3 });
 
   // thân tròn, đầu to gần bằng thân
   const body = mesh(sphere, skin, 0, 0.92, -0.25, 1.0 * bulk * slim, 0.8 * bulk, 1.08 * bulk);
@@ -55,7 +51,7 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
   const head = new THREE.Group();
   head.position.set(0, 1.3, 0.78 * bulk);
   rig.add(head);
-  head.add(mesh(sphere, plainSkin, 0, 0, 0, 1.02 * slim, 0.7, 0.86));
+  head.add(mesh(sphere, ['zebra', 'tiger', 'giraffe'].includes(f.animal) ? skin : plainSkin, 0, 0, 0, 1.02 * slim, 0.7, 0.86));
   const jaw = mesh(sphere, belly, 0, -0.2, 0.08, 0.94 * slim, 0.38, 0.76);
   head.add(jaw);
   // miệng cười: đường cong rộng hai bên má
@@ -93,11 +89,6 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
     lid.castShadow = false;
     lid.userData.noOutline = true;
     head.add(lid);
-    if (f.horns) {
-      const horn = mesh(sphereLo, foot, ex + s * 0.06, ey + 0.38, ez - 0.12, 0.1, 0.26, 0.1);
-      horn.rotation.z = -s * 0.45;
-      head.add(horn);
-    }
     eyes.push({ g: null, lid });
   }
   // chân sau tròn mập
@@ -192,8 +183,172 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
   shield.visible = false;
   g.add(shield);
 
+  const extra = animalParts(f, rig, head, { bulk, slim, skin, plainSkin, belly, foot, dark });
+
   g.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
-  return { group: g, rig, body, head, jaw, mouth, eyes, legs, arms, seat, flag, cheeks, bellyGlow, shield, mouthLocal: new THREE.Vector3(0, 1.1, 1.85 * bulk) };
+  return { group: g, rig, body, head, jaw, mouth, eyes, legs, arms, seat, flag, cheeks, bellyGlow, shield, ...extra, mouthLocal: new THREE.Vector3(0, 1.1, 1.85 * bulk) };
+}
+
+// Que tròn nối hai điểm (sừng, nhánh gạc, đuôi)
+const stickGeo = new THREE.CylinderGeometry(1, 1, 1, 7);
+function stick(mat, a, b, r0, r1 = r0) {
+  const geo = r1 === r0 ? stickGeo : new THREE.CylinderGeometry(r1, r0, 1, 7);
+  const m = new THREE.Mesh(geo, mat);
+  const d = new THREE.Vector3().subVectors(b, a);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
+  if (geo === stickGeo) m.scale.set(r0, d.length(), r0);
+  else m.scale.set(1, d.length(), 1);
+  m.castShadow = true;
+  return m;
+}
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// Phụ kiện bắt chước thú khác: bờm, sừng, gạc, tai, cánh, đuôi. Trả về các phần có hoạt ảnh.
+function animalParts(f, rig, head, k) {
+  const A = f.animal;
+  if (!A) return {};
+  const { bulk, slim, plainSkin, belly } = k;
+  const acc = toonMat({ color: f.acc, rim: 0.35 });
+  const out = {};
+  const backZ = -0.25 - 1.02 * bulk;
+  // tai nhỏ hai bên đầu
+  const ears = (inner, sx = 0.2, sy = 0.16, y = 0.36, tilt = 0.6) => {
+    const inMat = toonMat({ color: inner, rim: 0 });
+    for (const s of [-1, 1]) {
+      const e = new THREE.Group();
+      e.position.set(s * 0.8 * slim, y, -0.22);
+      e.rotation.set(-0.2, s * 0.5, -s * tilt);
+      e.add(mesh(sphereLo, plainSkin, 0, 0, 0, sx, sy * 1.6, sy * 0.6));
+      e.add(mesh(sphereLo, inMat, 0, 0, sy * 0.35, sx * 0.62, sy * 1.1, sy * 0.3, false));
+      head.add(e);
+    }
+  };
+  // đuôi sau thân, đung đưa
+  const tail = (mat, tipMat, len = 0.7, tipR = 0.18, up = 0.5) => {
+    const t = new THREE.Group();
+    t.position.set(0, 0.95 * bulk, backZ + 0.1);
+    t.add(stick(mat, V(0, 0, 0), V(0, len * up, -len), 0.06, 0.04));
+    if (tipMat) t.add(mesh(sphereLo, tipMat, 0, len * up, -len, tipR, tipR * 1.2, tipR));
+    rig.add(t);
+    out.tail = t;
+  };
+  if (A === 'zebra') {
+    // bờm dựng sọc đen trắng chạy từ giữa hai mắt ra sau gáy
+    const white = toonMat({ color: '#ffffff', rim: 0.3 });
+    for (let i = 0; i < 7; i++) {
+      const z = 0.12 - i * 0.14, y = 0.62 - i * i * 0.012;
+      head.add(mesh(sphereLo, i % 2 ? white : acc, 0, y + 0.06, z, 0.08, 0.3 - i * 0.02, 0.1));
+    }
+    ears('#ff9fb4', 0.17, 0.17, 0.42, 0.35);
+    tail(plainSkin, acc, 0.7, 0.16, 0.2);
+  } else if (A === 'lion') {
+    // bờm bồng bềnh quanh mặt, hai tông cam
+    const mane2 = toonMat({ color: shade(f.acc, 30), rim: 0.35 });
+    const n = 15;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const r = i % 2 ? 0.34 : 0.3;
+      head.add(mesh(sphereLo, i % 2 ? acc : mane2, Math.cos(a) * 0.98 * slim, Math.sin(a) * 0.72 + 0.02, -0.3, r, r, r * 0.9));
+    }
+    head.add(mesh(sphereLo, acc, 0, 0.05, -0.55, 0.95 * slim, 0.72, 0.42));
+    ears(f.belly, 0.18, 0.15, 0.62, 0.3);
+    tail(plainSkin, acc, 0.85, 0.2, 0.35);
+  } else if (A === 'deer') {
+    // gạc hươu chia nhánh mọc sau mắt
+    for (const s of [-1, 1]) {
+      const b = V(s * 0.32 * slim, 0.62, -0.12);
+      const m1 = V(s * 0.62, 1.0, -0.16), m2 = V(s * 0.92, 1.36, -0.2), tip = V(s * 1.05, 1.68, -0.28);
+      head.add(stick(acc, b, m1, 0.07, 0.06), stick(acc, m1, m2, 0.06, 0.05), stick(acc, m2, tip, 0.05, 0.035));
+      head.add(stick(acc, m1, V(s * 0.5, 1.34, 0.08), 0.045, 0.03));
+      head.add(stick(acc, m2, V(s * 1.28, 1.5, -0.1), 0.04, 0.028));
+      head.add(mesh(sphereLo, acc, b.x, b.y, b.z, 0.09, 0.07, 0.09));
+    }
+    ears('#ffd9c8', 0.2, 0.14, 0.32, 0.9);
+    // đuôi trắng ngắn
+    rig.add(mesh(sphereLo, toonMat({ color: '#fff8ec', rim: 0.3 }), 0, 1.05 * bulk, backZ + 0.02, 0.2, 0.24, 0.16));
+  } else if (A === 'tiger') {
+    // tai tròn có lòng trắng, chóp đuôi đen
+    ears('#fff3e2', 0.2, 0.15, 0.48, 0.45);
+    tail(plainSkin, acc, 0.8, 0.13, 0.55);
+    for (const z of [0.42, 0.6]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.022, 4, 10), acc);
+      ring.position.set(0, 0.55 * z / 0.6 * 0.8, -0.8 * z / 0.6);
+      ring.rotation.x = 0.5;
+      out.tail.add(ring);
+    }
+  } else if (A === 'giraffe') {
+    // hai sừng nhung nhỏ có núm tròn
+    for (const s of [-1, 1]) {
+      const b = V(s * 0.22, 0.58, -0.22), t = V(s * 0.3, 1.0, -0.3);
+      head.add(stick(plainSkin, b, t, 0.07, 0.06));
+      head.add(mesh(sphereLo, acc, t.x, t.y, t.z, 0.1, 0.1, 0.1));
+    }
+    ears(f.belly, 0.2, 0.13, 0.34, 1.0);
+    tail(plainSkin, acc, 0.75, 0.14, 0.1);
+  } else if (A === 'rabbit') {
+    // tai thỏ dài, lòng hồng, hơi cụp về sau
+    const pink = toonMat({ color: f.acc, rim: 0 });
+    out.ears = [];
+    for (const s of [-1, 1]) {
+      const e = new THREE.Group();
+      e.position.set(s * 0.26, 0.6, -0.3);
+      e.rotation.set(-0.35, 0, -s * 0.22);
+      e.add(mesh(sphereLo, plainSkin, 0, 0.55, 0, 0.15, 0.6, 0.09));
+      e.add(mesh(sphereLo, pink, 0, 0.55, 0.05, 0.085, 0.46, 0.05, false));
+      head.add(e);
+      out.ears.push({ g: e, side: s });
+    }
+    // đuôi bông tròn
+    rig.add(mesh(sphereLo, toonMat({ color: '#ffffff', rim: 0.4 }), 0, 1.0 * bulk, backZ + 0.02, 0.28, 0.28, 0.24));
+  } else if (A === 'buffalo') {
+    // sừng trâu: chĩa ngang ra hai bên rồi cong vút lên
+    for (const s of [-1, 1]) {
+      const p0 = V(s * 0.5 * slim, 0.42, -0.05), p1 = V(s * 0.95, 0.5, -0.12), p2 = V(s * 1.28, 0.74, -0.18), p3 = V(s * 1.3, 1.08, -0.12);
+      head.add(stick(acc, p0, p1, 0.13, 0.11), stick(acc, p1, p2, 0.11, 0.08), stick(acc, p2, p3, 0.08, 0.035));
+      head.add(mesh(sphereLo, acc, p1.x, p1.y, p1.z, 0.11, 0.11, 0.11), mesh(sphereLo, acc, p2.x, p2.y, p2.z, 0.08, 0.08, 0.08));
+    }
+    ears(f.belly, 0.2, 0.13, 0.26, 1.2);
+    // mũi to hơn và đuôi có chùm lông
+    head.add(mesh(sphereLo, toonMat({ color: '#a99aa2', rim: 0.2 }), 0, 0.02, 0.72, 0.42 * slim, 0.24, 0.2));
+    tail(plainSkin, toonMat({ color: '#3a3440', rim: 0.2 }), 0.7, 0.13, -0.2);
+  } else if (A === 'bird') {
+    // cánh chim lông xếp lớp, xòe ra khi bay
+    const tipMat = acc;
+    out.wings = [];
+    for (const s of [-1, 1]) {
+      const w = new THREE.Group();
+      w.position.set(s * 0.8 * bulk, 1.25 * bulk, -0.3);
+      for (let i = 0; i < 5; i++) {
+        const len = 1.3 - i * 0.13, a = -0.2 - i * 0.24;
+        const fx = Math.cos(a) * len * 0.5, fz = Math.sin(a) * len * 0.5;
+        const fm = mesh(sphereLo, i < 3 ? plainSkin : k.skin, s * (0.2 + fx), 0, fz, len * 0.55, 0.07, 0.17);
+        fm.rotation.y = -s * a;
+        w.add(fm);
+        const tp = mesh(sphereLo, tipMat, s * (0.2 + fx * 1.8), 0.005, fz * 1.8, 0.2, 0.06, 0.13, false);
+        tp.rotation.y = -s * a;
+        w.add(tp);
+      }
+      rig.add(w);
+      out.wings.push({ g: w, side: s });
+    }
+    // mào lông trên đầu
+    for (let i = 0; i < 3; i++) {
+      const c = stick(i === 1 ? acc : plainSkin, V(0, 0.6, -0.05 - i * 0.12), V(0, 1.0 - i * 0.06, -0.25 - i * 0.2), 0.055, 0.03);
+      head.add(c);
+    }
+    // đuôi lông xòe
+    const t = new THREE.Group();
+    t.position.set(0, 1.0 * bulk, backZ + 0.15);
+    for (let i = -2; i <= 2; i++) {
+      const fm = mesh(sphereLo, Math.abs(i) === 2 ? acc : plainSkin, i * 0.14, 0.12 + Math.abs(i) * -0.03, -0.42, 0.1, 0.05, 0.42);
+      fm.rotation.set(-0.45, i * 0.22, 0);
+      t.add(fm);
+    }
+    rig.add(t);
+    out.tail = t;
+  }
+  return out;
 }
 
 // Người cưỡi chibi: đầu to, mắt tròn, má hồng

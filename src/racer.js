@@ -589,6 +589,17 @@ export class Racer {
     const lidTarget = blink ? 1.5 : happy ? 0.45 : this.stunT > 0 || this.spinT > 0 ? 0.9 : -1.3;
     a.lid = lerp(a.lid ?? -1.3, lidTarget, Math.min(1, dt * (blink ? 40 : 12)));
     for (const e of v.eyes) e.lid.rotation.x = a.lid;
+    // đuôi đung đưa, tai thỏ phập phồng, cánh chim xòe khi bay
+    if (v.tail) { v.tail.rotation.y = Math.sin(a.t * (moving ? 9 : 3)) * (moving ? 0.35 : 0.2); v.tail.rotation.x = -airPose * 0.3; }
+    if (v.ears) for (const e of v.ears) e.g.rotation.x = -0.35 - airPose * 0.5 + (moving ? Math.sin(a.phase * 2) * 0.12 : 0);
+    if (v.wings) {
+      a.wing = lerp(a.wing || 0, airPose, Math.min(1, dt * 7));
+      const flap = a.wing * Math.sin(a.t * 11) * 0.45;
+      for (const w of v.wings) {
+        w.g.rotation.z = w.side * lerp(-1.1, 0.4 + flap, a.wing);
+        w.g.rotation.y = w.side * lerp(0.55, 0.1, a.wing);
+      }
+    }
     // cờ phía sau yên bay phần phật
     if (v.flag) v.flag.rotation.y = Math.sin(a.t * (7 + sp * 0.25)) * (0.18 + Math.min(0.4, sp * 0.012));
     // má phồng khi ăn
