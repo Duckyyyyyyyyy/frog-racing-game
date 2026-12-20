@@ -86,7 +86,7 @@ export class AIBrain {
     }
     let tx, tz;
     const pads = tr.pads;
-    if (this.useShortcut && !this.scActive && distToA < 26 && distToA > 2) { this.scActive = true; this.padK = 0; }
+    if (this.useShortcut && !this.scActive && distToA < 40 && distToA > 2) { this.scActive = true; this.padK = 0; }
     if (this.scActive && (r.state === 'respawn' || r.state === 'knocked')) { this.scActive = false; this.useShortcut = false; }
     const inShortcut = this.scActive;
     if (inShortcut) {
@@ -117,13 +117,16 @@ export class AIBrain {
 
     // ---- trượt bụng ở cua dài ----
     const curv = tr.curvature(i, Math.round(35 / tr.step));
-    if (!inShortcut && d.skill > 0.3 && Math.abs(curv) > 0.45 && sp > 18 && r.grounded) {
+    const off = r.q && isFinite(r.q.d) ? r.q.d : 0;
+    if (!inShortcut && d.skill > 0.3 && Math.abs(curv) > 0.45 && sp > 18 && r.grounded && Math.abs(off) < 3.5) {
       if (!r.drifting && Math.random() < d.skill * dt * 3) inp.drift = true;
     }
     if (r.drifting) {
       const want = d.skill > 0.7 ? CFG.drift2 + 0.05 : CFG.drift1 + 0.05;
       inp.drift = !(r.driftT > want && Math.abs(curv) < 0.5) && r.driftT < 2.4;
       if (Math.abs(tr.curvature(i, 8)) < 0.05 && r.driftT > CFG.drift1) inp.drift = false;
+      // trôi ra sát mép thì thôi trượt
+      if (Math.abs(off) > ROAD_HALF - 2) inp.drift = false;
     } else if (Math.abs(curv) <= 0.45) inp.drift = false;
 
     // ---- nhảy ----

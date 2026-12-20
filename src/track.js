@@ -11,7 +11,8 @@ export const WATER_Y = 0;
 export class Track {
   constructor(def) {
     this.def = def;
-    const pts = def.raw.map(([x, z]) => new THREE.Vector3(x * SCALE, 0, z * SCALE));
+    const S = SCALE * (def.scale || 1);
+    const pts = def.raw.map(([x, z]) => new THREE.Vector3(x * S, 0, z * S));
     this.curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal', 0.5);
     this.length = this.curve.getLength();
     const N = (this.N = Math.round(this.length / 0.8));
@@ -38,17 +39,19 @@ export class Track {
     }
     // Đường tắt: dây cung lá sen cắt qua vịnh
     const [sa, sb] = def.shortcut;
-    this.sA = this.nearestIndex(sa[0] * SCALE, sa[1] * SCALE);
-    this.sB = this.nearestIndex(sb[0] * SCALE, sb[1] * SCALE);
+    this.sA = this.nearestIndex(sa[0] * S, sa[1] * S);
+    this.sB = this.nearestIndex(sb[0] * S, sb[1] * S);
     this.pads = [];
     const ax = this.px[this.sA], az = this.pz[this.sA], bx = this.px[this.sB], bz = this.pz[this.sB];
     const chord = Math.hypot(bx - ax, bz - az);
     const ux = (bx - ax) / chord, uz = (bz - az) / chord;
-    const start = 12.5, end = chord - 12.5;
+    // lá đầu và lá cuối sát mép cỏ để không có khe nước ở lối vào, lối ra
+    const start = 9.5, end = chord - 9.5;
     const n = Math.max(2, Math.round((end - start) / 13));
     for (let k = 0; k <= n; k++) {
       const t = start + ((end - start) * k) / n;
-      this.pads.push({ x: ax + ux * t, z: az + uz * t, r: PAD_R, phase: k * 0.7 });
+      // lá đầu và lá cuối to hơn cho dễ nhảy vào, nhảy ra
+      this.pads.push({ x: ax + ux * t, z: az + uz * t, r: k === 0 || k === n ? PAD_R * 1.6 : PAD_R, phase: k * 0.7 });
     }
     this.chord = { ax, az, bx, bz, ux, uz, len: chord };
 
@@ -115,6 +118,15 @@ export class Track {
     const f = Math.min(1, Math.abs(along) / this.step);
     out.y = this.py[i] * (1 - f) + this.py[j] * f;
     return out;
+  }
+
+  // Điểm (x,z) có nằm trong dải nước của đường tắt lá sen không
+  inShortcut(x, z) {
+    const c = this.chord;
+    const dx = x - c.ax, dz = z - c.az;
+    const along = dx * c.ux + dz * c.uz;
+    const lat = Math.abs(dx * c.uz - dz * c.ux);
+    return along > -2 && along < c.len + 2 && lat < PAD_R * 1.6 + 3;
   }
 
   padAt(x, z, t) {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CFG, frogStats } from './config.js';
 import { makeFrog, makeRider, glow } from './models.js';
-import { ROAD_HALF, inRange } from './track.js';
+import { ROAD_HALF, VERGE_END, PAD_Y, inRange } from './track.js';
 import { mergeSiblings, collectRefs } from './merge.js';
 import { toonMat, outlineMat, addOutlines } from './toon.js';
 
@@ -284,7 +284,8 @@ export class Racer {
     if (!this.grounded) rate *= CFG.airSteer + (this.drifting ? 0.4 : 0);
     let effSteer = steer;
     if (this.drifting) {
-      effSteer = this.driftDir * 0.62 + steer * 0.5;
+      // vẫn bẻ thẳng lại được khi đang trượt
+      effSteer = this.driftDir * 0.5 + steer * 0.62;
       rate *= 1.18;
     }
     if (this.staggerT > 0) effSteer += Math.sin(g.time * 13) * 0.25;
@@ -342,8 +343,12 @@ export class Racer {
     this.kx *= kd; this.kz *= kd;
 
     // --- di chuyển dọc ---
-    const s2 = tr.surface(this.x, this.z, this.hint, this.q);
+    let s2 = tr.surface(this.x, this.z, this.hint, this.q);
     this.hint = s2.i;
+    // bờ đầm giữ ếch lại: chạy sát mép chỉ bị chậm, không rơi (trừ lối vào đường tắt lá sen)
+    if (s2.kind === 'deep' && !tr.inShortcut(this.x, this.z) && (this.grounded || (this.y > -0.3 && Math.abs(s2.d) < VERGE_END + 2.5))) {
+      s2 = this.bank(s2, dt);
+    }
     if (this.grounded) {
       if (s2.kind === 'deep' || s2.h < this.y - 0.4) {
         this.grounded = false;
@@ -352,7 +357,7 @@ export class Racer {
       } else {
         this.y = s2.h;
         if (s2.kind === 'pad' && s2.pad !== this.lastPad) this.padBounce(s2.pad);
-        else if (s2.kind === 'road' || s2.kind === 'grass' || s2.kind === 'mud') { this.lastPad = null; this.lastSafeI = s2.i; }
+        else if (s2.kind === 'road' || s2.kind === 'grass' || s2.kind === 'mud') { this.lastPad = null; this.lastSafeI = s2.i; this.respawnedOnPad = false; }
       }
     }
     if (!this.grounded) {
@@ -384,6 +389,29 @@ export class Racer {
     this.updateProgress(s2.s);
   }
 
+  // Chạm bờ đầm: đẩy về mép cỏ, quay mũi theo đường và mất chút tốc độ
+  bank(s2, dt) {
+    const tr = this.game.track;
+    const side = Math.sign(s2.d) || 1;
+    const p = tr.pos(s2.i, side * (VERGE_END - 0.25));
+    this.x = p.x; this.z = p.z;
+    const head = tr.heading(s2.i);
+    let da = head - this.yaw;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    // chỉ xoay phần mũi đang chĩa ra ngoài nước
+    this.yaw += da * Math.min(1, dt * 6);
+    this.speed *= 1 - Math.min(0.5, dt * 1.6);
+    this.kx *= 0.5; this.kz *= 0.5;
+    if (!this.grounded && this.vy <= 0 && this.y < 0.4) { this.grounded = true; this.vy = 0; }
+    if (this.isPlayer && (this.game.time - (this.bankFx || -9)) > 0.4) {
+      this.bankFx = this.game.time;
+      this.game.fx.splash(this.x + Math.sin(this.yaw + side * 1.2) * 1.5, 0.1, this.z + Math.cos(this.yaw + side * 1.2) * 1.5, 6);
+    }
+    const s = tr.surface(this.x, this.z, s2.i, this.q);
+    this.hint = s.i;
+    return s;
+  }
+
   autoSteer() {
     const tr = this.game.track;
     const j = (this.hint + 14) % tr.N;
@@ -400,7 +428,7 @@ export class Racer {
     this.grounded = false;
     this.coyoteT = 0;
     this.vy = lerp(CFG.jumpTap, CFG.jumpFull, f) * jm;
-    this.speed = Math.min(this.speed + CFG.jumpFwd * (0.4 + 0.6 * f), Math.max(this.speed, this.st.maxSpeed * 1.08));
+    this.speed = Math.min(this.speed + CFG.jumpFwd * (0.4 + 0.6 * f), Math.max(this.speed, this.st.maxSpeed * (this.diff ? this.diff.speed : 1)));
     this.anim.squash = -0.6;
     this.airT = 0;
     this.game.audio.play(f > 0.6 ? 'jumpBig' : 'jump', this);
@@ -438,10 +466,12 @@ export class Racer {
     this.vy = 0;
     this.grounded = true;
     this.anim.squash = Math.min(1, impact / 16);
-    if (this.bufferT > 0 && this.state === 'ride') {
+    // đáp chuẩn chỉ tính khi bay đủ lâu và không quá dày, để nhảy liên tục không thành cách nhanh nhất
+    const t = this.game.time;
+    if (this.bufferT > 0 && this.state === 'ride' && this.airT >= 0.45 && t - (this.lastPerfect ?? -9) > 2.5) {
       this.bufferT = 0;
+      this.lastPerfect = t;
       this.setBoost(CFG.perfectBoost, CFG.perfectDur, false);
-      this.speed *= 1 + CFG.perfectBoost * 0.6;
       this.game.audio.play('perfect', this);
       this.game.fx.burst(this.x, this.y + 0.3, this.z, 0xa8e05f, 16, 5);
       if (this.isPlayer) this.game.hud.big('ĐÁP CHUẨN!', 'lime');
@@ -450,7 +480,7 @@ export class Racer {
     }
     if (impact > 5) this.game.fx.dust(this.x, this.y, this.z, Math.min(14, impact | 0));
     if (surf.kind === 'pad') this.padBounce(surf.pad);
-    else { this.lastPad = null; if (surf.kind !== 'deep') this.lastSafeI = surf.i; }
+    else { this.lastPad = null; if (surf.kind !== 'deep') { this.lastSafeI = surf.i; this.respawnedOnPad = false; } }
   }
 
   fallInWater() {
@@ -467,7 +497,12 @@ export class Racer {
     const tr = g.track;
     let i = this.lastSafeI;
     // nếu rơi ở đường tắt thì đặt lại đầu đường tắt
-    if (inRange(i, tr.sA - 10, tr.sB + 5, tr.N) && this.lastPad) i = tr.sA - 12;
+    // rơi giữa đường tắt: cò thả lại lên lá sen vừa chạm
+    // rơi hai lần liền từ cùng một chỗ thì cò đưa về đầu đường tắt như cũ
+    this.padFalls = this.respawnedOnPad ? (this.padFalls || 0) + 1 : 0;
+    this.respPad = this.lastPad && tr.inShortcut(this.x, this.z) && this.padFalls < 2 ? this.lastPad : null;
+    this.respawnedOnPad = false;
+    if (inRange(i, tr.sA - 10, tr.sB + 5, tr.N) && this.lastPad && !this.respPad) i = tr.sA - 12;
     this.respI = (i - 4 + tr.N) % tr.N;
     g.spawnStork(this);
     if (this.isPlayer) g.hud.flash('Rơi xuống đầm! Cò đang tha bạn về…', 'cyan');
@@ -477,7 +512,9 @@ export class Racer {
     const tr = this.game.track;
     this.respT += dt;
     const t = this.respT;
-    const p = tr.pos(this.respI, 0);
+    const rp = this.respPad;
+    const p = rp ? { x: rp.x, y: PAD_Y, z: rp.z } : tr.pos(this.respI, 0);
+    const head = rp ? Math.atan2(tr.chord.ux, tr.chord.uz) : tr.heading(this.respI);
     if (t < 0.5) {
       this.y = lerp(this.y, -1.2, dt * 6);
     } else if (t < 1.6) {
@@ -486,7 +523,7 @@ export class Racer {
       this.x = lerp(this.splashX, p.x, e);
       this.z = lerp(this.splashZ, p.z, e);
       this.y = lerp(-0.6, p.y + 2, Math.min(1, f * 2.5)) + Math.sin(f * Math.PI) * 6;
-      let dy = tr.heading(this.respI) - this.yaw;
+      let dy = head - this.yaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
       while (dy < -Math.PI) dy += Math.PI * 2;
       this.yaw += dy * Math.min(1, dt * 4);
@@ -499,8 +536,14 @@ export class Racer {
       this.grounded = true;
       this.y = p.y;
       this.vy = 0;
-      this.yaw = tr.heading(this.respI);
-      this.hint = this.respI;
+      this.yaw = head;
+      if (!rp) this.hint = this.respI;
+      else {
+        this.respawnedOnPad = true;
+        // ếch máy đi tiếp các lá sen còn lại
+        if (this.ai) { this.ai.scActive = true; this.ai.useShortcut = true; this.ai.padK = tr.pads.indexOf(rp) + 1; }
+      }
+      this.respPad = null;
       this.speed = 4;
       this.immuneT = 1.5;
       this.lastPad = null;

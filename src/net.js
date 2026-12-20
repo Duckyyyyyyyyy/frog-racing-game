@@ -60,7 +60,8 @@ export function unpack(a, r, g) {
     if (coming) o.incoming = r;
     else if (o.incoming === r) o.incoming = null;
   }
-  r.finishTime = a[25]; r.chargeT = a[26]; r.staggerT = a[27]; r.knockT = a[28]; r.surface = SURF[a[29]] || 'road';
+  if (!r.ftFixed) r.finishTime = a[25];
+  r.chargeT = a[26]; r.staggerT = a[27]; r.knockT = a[28]; r.surface = SURF[a[29]] || 'road';
   g.stats.hits[r.idx] = a[30]; r.falls = a[31];
   if (fin && !r.finished) {
     r.finished = true;
@@ -126,6 +127,14 @@ export class Net {
     c.on('error', () => this.dropPlayer(c.peer));
   }
 
+  // tên trùng thì thêm số để còn phân biệt
+  uniqueName(n) {
+    const used = new Set(this.players.map((p) => p.name));
+    if (!used.has(n)) return n;
+    for (let k = 2; k < 20; k++) { const v = n.slice(0, 11) + ' ' + k; if (!used.has(v)) return v; }
+    return n;
+  }
+
   dropPlayer(id) {
     if (!this.conns.has(id)) return;
     this.conns.delete(id);
@@ -140,20 +149,21 @@ export class Net {
   hostRecv(c, m) {
     const id = c.peer;
     if (m.t === 'hello') {
-      if (this.players.length >= 8 || this.g.mpPhase === 'race') {
-        c.send({ t: 'full', reason: this.players.length >= 8 ? 'Phòng đã đủ 8 người.' : 'Phòng đang đua, đợi trận sau nhé.' });
+      const racing = this.g.mpPhase === 'race' || this.g.mpPhase === 'loading';
+      if (this.players.length >= 8 || racing) {
+        c.send({ t: 'full', reason: this.players.length >= 8 ? 'Phòng đã đủ 8 người.' : 'Phòng đang đua.', racing: racing && this.players.length < 8 });
         setTimeout(() => c.close(), 400);
         return;
       }
       this.conns.set(id, c);
-      this.players.push({ id, name: cleanName(m.name), frog: clampFrog(m.frog) });
+      this.players.push({ id, name: this.uniqueName(cleanName(m.name)), frog: clampFrog(m.frog) });
       c.send({ t: 'welcome', id });
       this.pushLobby();
       return;
     }
     if (!this.conns.has(id)) return;
     if (m.t === 'frog') { const p = this.players.find((x) => x.id === id); if (p) p.frog = clampFrog(m.frog); this.pushLobby(); }
-    else if (m.t === 'name') { const p = this.players.find((x) => x.id === id); if (p) p.name = cleanName(m.name); this.pushLobby(); }
+    else if (m.t === 'name') { const p = this.players.find((x) => x.id === id); if (p) { p.name = ''; p.name = this.uniqueName(cleanName(m.name)); } this.pushLobby(); }
     else if (m.t === 'ready') { this.readySet.add(id); this.checkReady(); }
     else if (m.t === 's') { this.latest.set(id, m.d); this.g.netSnap(m.d); }
     else if (m.t === 'e') {
@@ -175,15 +185,17 @@ export class Net {
         this.hostConn = c;
         c.on('open', () => c.send({ t: 'hello', name, frog }));
         c.on('data', (m) => {
-          if (m.t === 'welcome') { this.myId = m.id; done = true; resolve(); return; }
-          if (m.t === 'full') { fail(m.reason); return; }
+          if (m.t === 'welcome') { this.myId = m.id; done = true; clearTimeout(this.joinTimer); resolve(); return; }
+          if (m.t === 'full') { clearTimeout(this.joinTimer); this.rejectedRacing = !!m.racing; fail(m.reason); return; }
           this.clientRecv(m);
         });
         c.on('close', () => { if (!this.closed) { this.g.netHostGone(); } });
         c.on('error', () => fail('Mất kết nối với chủ phòng.'));
       });
       p.on('error', (e) => fail(errText(e)));
-      setTimeout(() => fail('Không vào được phòng. Kiểm tra lại mã phòng và mạng.'), 15000);
+      // chỉ báo hết giờ khi chưa vào được phòng
+      clearTimeout(this.joinTimer);
+      this.joinTimer = setTimeout(() => { if (!done) fail('Không vào được phòng. Kiểm tra lại mã phòng và mạng.'); }, 15000);
     });
   }
 
@@ -191,7 +203,9 @@ export class Net {
     if (m.t === 'lobby') { this.players = m.players; this.settings = m.settings; this.onLobby(); }
     else if (m.t === 'start') this.g.netStart(m);
     else if (m.t === 'go') this.g.netGo();
-    else if (m.t === 'S') { for (const a of m.d) this.g.netSnap(a); }
+    else if (m.t === 'S') { if (m.rt !== undefined) this.g.netClock(m.rt); for (const a of m.d) this.g.netSnap(a); }
+    else if (m.t === 'fin') this.g.netFin(m.idx, m.ft);
+    else if (m.t === 'rd') this.g.netReadyList(m.n, m.of);
     else if (m.t === 'e') this.g.netEvent(m.e);
     else if (m.t === 'left') { this.players = this.players.filter((p) => p.id !== m.id); this.g.netLeft(m.id); this.onLobby(); }
     else if (m.t === 'lobbyback') this.g.netBackToLobby();
@@ -221,17 +235,19 @@ export class Net {
   // chủ phòng chia chỗ trên vạch xuất phát rồi báo cả phòng
   startRace() {
     const { map, diff, ai } = this.settings;
-    const humans = this.players.map((p) => ({ owner: p.id, frog: p.frog, name: p.name }));
+    // mỗi người giữ màu như trong phòng chờ (theo thứ tự vào phòng), ếch máy lấy các màu còn lại
+    const humans = this.players.map((p, k) => ({ owner: p.id, frog: p.frog, name: p.name, rider: k % 8 }));
+    const freeRider = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => !humans.some((h) => h.rider === c));
     const n = ai ? 8 : humans.length;
     const taken = new Set(humans.map((h) => h.frog));
     const free = [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => !taken.has(k));
     const bots = [];
-    for (let k = humans.length; k < n; k++) bots.push({ owner: 'ai', frog: free.length ? free.splice(Math.floor(Math.random() * free.length), 1)[0] : Math.floor(Math.random() * 8) });
+    for (let k = humans.length; k < n; k++) bots.push({ owner: 'ai', rider: freeRider.shift() ?? 1 + (k % 7), frog: free.length ? free.splice(Math.floor(Math.random() * free.length), 1)[0] : Math.floor(Math.random() * 8) });
     const roster = [...bots, ...humans];
     // người chơi xếp chỗ ngẫu nhiên ở các hàng sau, ếch máy đứng trước
     const hs = roster.slice(bots.length);
     for (let k = hs.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [hs[k], hs[j]] = [hs[j], hs[k]]; }
-    const final = [...bots, ...hs].map((s, k) => ({ ...s, rider: (k % 7) + 1 }));
+    const final = [...bots, ...hs];
     this.readySet = new Set(['host']);
     this.latest.clear();
     const msg = { t: 'start', map, diff, roster: final };
@@ -248,6 +264,9 @@ export class Net {
 
   checkReady() {
     if (!this.isHost || this.g.mpPhase !== 'loading') return;
+    const n = this.players.filter((p) => this.readySet.has(p.id)).length;
+    this.broadcast({ t: 'rd', n, of: this.players.length });
+    this.g.netReadyList(n, this.players.length);
     if (this.players.every((p) => this.readySet.has(p.id))) this.go();
   }
 
@@ -280,7 +299,7 @@ export class Net {
       const all = [...mine];
       for (const d of this.latest.values()) all.push(d);
       this.latest.clear();
-      if (all.length) this.broadcast({ t: 'S', d: all });
+      if (all.length) this.broadcast({ t: 'S', d: all, rt: Math.round(g.raceTime * 100) / 100 });
       // chủ phòng cũng cần thấy người chơi khác
     } else if (mine.length) this.send({ t: 's', d: mine[0] });
   }
@@ -288,6 +307,7 @@ export class Net {
   close() {
     this.closed = true;
     clearTimeout(this.readyTimer);
+    clearTimeout(this.joinTimer);
     try { if (this.hostConn) this.hostConn.close(); } catch (e) {}
     for (const c of this.conns.values()) { try { c.close(); } catch (e) {} }
     try { if (this.peer) this.peer.destroy(); } catch (e) {}

@@ -2,11 +2,11 @@
 // Màu viết dạng chuỗi hex để dễ chỉnh.
 
 const LAYOUT_A = {
-  itemRows: [0.14, 0.47, 0.76],
+  itemRows: [0.12, 0.22, 0.47, 0.76],
   bars: [0.55, 0.9],
   mud: [[0.62, 26, -7, -0.5], [0.83, 24, 0.5, 7]],
   checkpoints: [0.2, 0.6, 0.85],
-  flySpots: [0.09, 0.2, 0.42, 0.52, 0.68, 0.95],
+  flySpots: [0.05, 0.09, 0.17, 0.2, 0.42, 0.52, 0.68, 0.95],
   mosquitoSpots: [0.58, 0.79],
 };
 const LAYOUT_B = {
@@ -23,6 +23,7 @@ export const MAPS = [
     id: 'dam-sen',
     name: 'Đầm Sen Bình Minh',
     short: 'Đầm Sen',
+    scale: 0.82, // thu ngắn đường cho mỗi vòng khoảng 50 giây
     desc: 'Đầm sen lúc bình minh, khúc cua dài',
     banner: ['ĐẦM SEN BÌNH MINH', 'Giải Đua Ếch Đầm Lầy'],
     raw: [

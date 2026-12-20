@@ -248,10 +248,64 @@ body.touch .desk-only{display:none}
   .frog .stats{display:none}
   .frog span{min-height:0}
 #menu .playrow{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));z-index:2;margin:0 -14px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(rgba(255,250,246,0),rgba(255,250,246,.97) 30%)}
-  #r-table th:nth-child(4),#r-table td:nth-child(4){display:none}
+  #r-table .fg{display:none}
 }
 .touchnote{font-size:13px;line-height:1.5;background:rgba(255,250,246,.75);border:1.5px solid var(--border);border-radius:12px;padding:10px 12px}
 .touchnote b{color:var(--yellow)}
+/* ---------- bản 1.1: sửa theo góp ý chơi thử ---------- */
+#hud{font-size:max(13px,calc(14px*var(--ui)))}
+#hud .chip{font-size:max(12px,1em);padding:3px 10px}
+#hud .hint,#hud .flash,#hud .warn,#hud .knock{font-size:max(13px,calc(14px*var(--ui)))}
+#hud .target .tlabel,#hud .charge .cl,#hud .keyhint,#hud .itemname{font-size:max(12px,calc(13px*var(--ui)))}
+#hud .speed small{font-size:max(11px,calc(13px*var(--ui)))}
+#hud .srow{font-size:max(12px,.92em)}
+#hud .srow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hud .srow i,#r-table td i,#mp-players li i{box-shadow:0 0 0 2px #5b3a5e}
+#hud .big{top:24%}
+#hud .flash{top:calc(24% + 60px*var(--ui) + 16px)}
+#hud .warn{top:calc(24% + 60px*var(--ui) + 64px)}
+#hud .charge{opacity:0;transition:opacity .2s}
+#hud .charge.on{opacity:1}
+#hud.learned .keyhint{display:none}
+#hud #h-map{width:calc(230px*var(--ui));height:calc(196px*var(--ui))}
+#hud .srow.gone{opacity:.45;text-decoration:line-through}
+body.touch.portrait #hud .big{top:30%}
+body.touch.portrait #hud .hint{top:calc(30% + 46px);max-width:min(80vw,320px);font-size:13px;padding:5px 10px}
+body.touch.portrait #hud .flash{top:calc(30% + 110px)}
+body.touch #hud .itemname.empty{display:none}
+@media (max-height:660px) and (min-width:901px){#frogs{grid-template-columns:repeat(4,1fr)}.frog .stats{display:none}}
+body.touch.portrait #hud .charge{bottom:calc(236px + env(safe-area-inset-bottom))}
+body.touch #hud .flash{font-size:14px}
+.portrait-only{display:none}
+body.portrait .portrait-only{display:inline}
+#menu .setrow{gap:18px;align-items:flex-start;flex-wrap:wrap}
+/* bảng kết quả: cuộn phần bảng, nút luôn ở đáy khung */
+#results .card{max-height:94vh;overflow:hidden}
+#results .rscroll{overflow:auto;min-height:0;flex:1 1 auto;max-width:100%}
+#results .rbtns{flex:0 0 auto}
+#r-table td.nm{white-space:nowrap}
+#r-table td i{vertical-align:middle}
+#r-table tr.gone td{opacity:.5}
+#r-note{font-size:12px;margin:0}
+/* tạm dừng */
+.pkeys{font-size:13px;border-collapse:collapse;margin-top:4px}
+.pkeys td{padding:2px 8px}
+.pkeys td:first-child{font-weight:700;white-space:nowrap;text-align:right}
+@media (orientation:portrait) and (max-width:700px){
+  #pause .pbtns{flex-direction:column;align-items:stretch;width:100%}
+  #pause .pbtns .btn{width:100%}
+}
+/* phòng chơi chung: nút chính luôn thấy, không phải cuộn */
+.mpcard{max-height:94vh;overflow:auto}
+#mp-lobby .mpfoot,#mp-start .mpfoot{position:sticky;bottom:-22px;background:linear-gradient(rgba(255,250,246,0),rgba(255,250,246,.98) 30%);padding:10px 0 6px;z-index:2}
+#mp-players li b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}
+#mp-players li span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg button{white-space:nowrap}
+@media (max-height:560px) and (orientation:landscape){
+  #mp-players{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  #mp-players li{padding:3px 8px;font-size:12px}
+  .mpcode b{font-size:32px}
+}
 </style>
 </head>
 <body>
@@ -264,17 +318,18 @@ body.touch .desk-only{display:none}
   <div class="left">
     <div>
       <h1>Đua Ếch Đầm Lầy</h1>
-      <div class="sub">Bản chơi thử 1.0 · Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
+      <div class="sub">Bản chơi thử 1.1 · Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
     </div>
     <div class="row maprow"><div><h3>Đường đua</h3><div class="seg" id="map"></div><div class="note" id="map-desc"></div></div><div><h3>Độ khó</h3><div class="seg" id="diff"><button data-v="de">Dễ</button><button data-v="thuong">Thường</button><button data-v="kho">Khó</button></div></div></div>
+    <div class="row setrow">
+      <div><h3>Đồ họa</h3><div class="seg" id="qual"><button data-v="auto">Tự động</button><button data-v="low">Thấp</button><button data-v="medium">Vừa</button><button data-v="high">Cao</button></div></div>
+      <div><h3>Âm thanh</h3><div class="seg"><button class="mute-btn">Tắt tiếng <span class="desk-only">(M)</span></button><button class="fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div></div>
+    </div>
     <h3>Chọn ếch</h3>
     <div id="frogs"></div>
-    <div class="row">
-      <div><h3>Đồ họa</h3><div class="seg" id="qual"><button data-v="auto">Tự động</button><button data-v="low">Thấp</button><button data-v="medium">Vừa</button><button data-v="high">Cao</button></div></div>
-    </div>
-    <div class="row playrow"><button class="btn primary" id="play">Chơi ngay</button><button class="btn" id="mp-open">Chơi cùng bạn bè</button><button class="btn" id="mute">Tắt tiếng <span class="desk-only">(M)</span></button><button class="btn fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div>
-    <div class="note desk-only">Chơi bằng bàn phím và chuột. Bấm vào khung game trước để nhận phím. Trên điện thoại sẽ có nút cảm ứng.</div>
-    <div class="touchnote touch-only"><b>Điều khiển cảm ứng:</b> ếch tự chạy · chạm và kéo ngang nửa bên trái để lái, kéo xuống để phanh · <b>Nhảy</b> giữ để nhảy cao · <b>Lưỡi</b> kéo đối thủ · <b>Trượt bụng</b> giữ khi vào cua · chạm ô vật phẩm góc trên để dùng. Xoay ngang máy để nhìn rộng hơn.</div>
+    <div class="row playrow"><button class="btn primary" id="play">Chơi ngay</button><button class="btn" id="mp-open">Chơi cùng bạn bè</button></div>
+    <div class="note desk-only">Chơi bằng bàn phím và chuột. Trên điện thoại sẽ có nút cảm ứng.</div>
+    <div class="touchnote touch-only"><b>Điều khiển cảm ứng:</b> ếch tự chạy · chạm và kéo ngang nửa bên trái để lái, kéo xuống để phanh · <b>Nhảy</b> giữ để nhảy cao · <b>Lưỡi</b> kéo đối thủ · <b>Trượt bụng</b> giữ khi vào cua · chạm ô vật phẩm góc trên để dùng.<span class="portrait-only"> Xoay ngang máy để nhìn rộng hơn.</span></div>
   </div>
   <div class="right">
     <table>
@@ -290,9 +345,11 @@ body.touch .desk-only{display:none}
   </div>
 </div>
 
-<div id="pause" class="overlay"><div class="card"><h2>Tạm dừng</h2><div class="row"><button class="btn primary" id="p-resume">Tiếp tục</button><button class="btn" id="p-restart">Đua lại</button><button class="btn" id="p-menu">Về menu</button></div><div class="row" style="margin-top:10px"><button class="btn fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div></div></div>
+<div id="pause" class="overlay"><div class="card"><h2>Tạm dừng</h2><div class="row pbtns"><button class="btn primary" id="p-resume">Tiếp tục</button><button class="btn" id="p-restart">Đua lại</button><button class="btn" id="p-menu">Về menu</button></div><div class="row pbtns2"><button class="btn mute-btn">Tắt tiếng <span class="desk-only">(M)</span></button><button class="btn fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div>
+  <table class="pkeys desk-only"><tr><td>W / ↑</td><td>Chạy · S phanh</td></tr><tr><td>A D</td><td>Lái</td></tr><tr><td>Space</td><td>Nhảy, giữ để nhảy cao</td></tr><tr><td>Shift</td><td>Trượt bụng khi vào cua</td></tr><tr><td>Chuột trái</td><td>Phóng lưỡi</td></tr><tr><td>E</td><td>Dùng vật phẩm</td></tr><tr><td>R</td><td>Nhìn ra sau</td></tr></table>
+  <div class="note touch-only">Ếch tự chạy · kéo ngang bên trái để lái · Nhảy giữ để nhảy cao · Lưỡi kéo đối thủ · Trượt bụng khi vào cua · chạm ô vật phẩm để dùng.</div></div></div>
 
-<div id="results" class="overlay"><div class="card"><h2 id="r-title">Về đích!</h2><div id="r-sub" class="sub"></div><table id="r-table"></table><div class="row"><button class="btn primary" id="r-again">Đua lại</button><button class="btn" id="r-menu">Về menu</button></div></div></div>
+<div id="results" class="overlay"><div class="card"><h2 id="r-title">Về đích!</h2><div id="r-sub" class="sub"></div><div class="rscroll"><table id="r-table"></table></div><div id="r-note" class="note"></div><div class="row rbtns"><button class="btn primary" id="r-again">Đua lại</button><button class="btn" id="r-menu">Về menu</button></div></div></div>
 
 <div id="mp" class="overlay"><div class="card mpcard">
   <h2>Chơi cùng bạn bè</h2>
@@ -315,7 +372,7 @@ body.touch .desk-only{display:none}
       <label class="mpcheck"><input type="checkbox" id="mp-ai"> Thêm ếch máy cho đủ 8 tay đua</label>
     </div>
     <div id="mp-guestinfo" class="note"></div>
-    <div class="mprow"><button class="btn primary" id="mp-go">Bắt đầu đua</button><button class="btn" id="mp-leave">Rời phòng</button></div>
+    <div class="mprow mpfoot"><button class="btn primary" id="mp-go">Bắt đầu đua</button><button class="btn" id="mp-leave">Rời phòng</button></div>
   </div>
   <div id="mp-status" class="note mpstatus"></div>
   <button class="btn" id="mp-back">Quay lại</button>

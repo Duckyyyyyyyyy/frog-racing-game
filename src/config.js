@@ -30,11 +30,11 @@ export const CFG = {
   // Trượt bụng
   drift1: 0.8,
   drift2: 1.6,
-  drift1Boost: [0.15, 0.8],
-  drift2Boost: [0.25, 1.2],
+  drift1Boost: [0.2, 0.9],
+  drift2Boost: [0.35, 1.5],
   // Xuất phát
   startBoost: [0.3, 1.0],
-  startSlip: 0.5,
+  startSlip: 0.35,
   // Lưỡi
   tongue: {
     range: 18,
@@ -118,17 +118,17 @@ export function frogStats(f) {
 // Người cưỡi AI (tên lấy theo UI prototype) và người chơi
 export const RIDERS = [
   { name: 'Bạn', shirt: '#e8692f', helmet: '#f5c451', dot: '#F5C451', skin: '#e9b98f', hair: '#3a2a22' },
-  { name: 'TômKhô', shirt: '#b5643a', helmet: '#f2efe6', dot: '#B5643A', skin: '#d9a07a', hat: 'nonla', hair: '#5a3a26' },
-  { name: 'BaLúa', shirt: '#2e5a88', helmet: '#c2452d', dot: '#2E5A88', skin: '#c98d68', hair: '#2a1e1a' },
-  { name: 'MèoSen', shirt: '#3f8f4a', helmet: '#f7d9e4', dot: '#3F8F4A', skin: '#f0c9a6', hair: '#8a4a2a' },
-  { name: 'GióNồm', shirt: '#9b6bc9', helmet: '#2a2a2a', dot: '#9B6BC9', skin: '#e3b08a', hair: '#1e1a22' },
-  { name: 'CáLóc', shirt: '#e2683c', helmet: '#3a6b6f', dot: '#E2683C', skin: '#b97f5c', hat: 'nonla', hair: '#6a3a28' },
-  { name: 'MâyChiều', shirt: '#5bb3d6', helmet: '#ffffff', dot: '#5BB3D6', skin: '#f2cfae', hair: '#3a2a40' },
-  { name: 'ĐậuĐỏ', shirt: '#c2452d', helmet: '#f5c451', dot: '#C2452D', skin: '#d39a74', hair: '#9a5a30' },
+  { name: 'Tôm Khô', shirt: '#b5643a', helmet: '#f2efe6', dot: '#B5643A', skin: '#d9a07a', hat: 'nonla', hair: '#5a3a26' },
+  { name: 'Ba Lúa', shirt: '#2e5a88', helmet: '#c2452d', dot: '#2E5A88', skin: '#c98d68', hair: '#2a1e1a' },
+  { name: 'Mèo Sen', shirt: '#3f8f4a', helmet: '#f7d9e4', dot: '#3F8F4A', skin: '#f0c9a6', hair: '#8a4a2a' },
+  { name: 'Gió Nồm', shirt: '#9b6bc9', helmet: '#2a2a2a', dot: '#9B6BC9', skin: '#e3b08a', hair: '#1e1a22' },
+  { name: 'Cá Lóc', shirt: '#e2683c', helmet: '#3a6b6f', dot: '#E2683C', skin: '#b97f5c', hat: 'nonla', hair: '#6a3a28' },
+  { name: 'Mây Chiều', shirt: '#5bb3d6', helmet: '#ffffff', dot: '#5BB3D6', skin: '#f2cfae', hair: '#3a2a40' },
+  { name: 'Đậu Đỏ', shirt: '#c2452d', helmet: '#f5c451', dot: '#C2452D', skin: '#d39a74', hair: '#9a5a30' },
 ];
 
 export const DIFFICULTY = {
-  de: { label: 'Dễ', speed: 0.88, shortcut: 0, tongueChance: 0.25, delay: 0.6, dodge: 0.1, skill: 0.15, bite: 0.03 },
-  thuong: { label: 'Thường', speed: 0.95, shortcut: 0.3, tongueChance: 0.55, delay: 0.4, dodge: 0.35, skill: 0.5, bite: 0.1 },
-  kho: { label: 'Khó', speed: 1.0, shortcut: 0.7, tongueChance: 0.85, delay: 0.25, dodge: 0.65, skill: 0.85, bite: 0.25 },
+  de: { label: 'Dễ', speed: 0.93, shortcut: 0, tongueChance: 0.25, delay: 0.6, dodge: 0.1, skill: 0.15, bite: 0.03 },
+  thuong: { label: 'Thường', speed: 0.98, shortcut: 0.3, tongueChance: 0.55, delay: 0.4, dodge: 0.35, skill: 0.5, bite: 0.1 },
+  kho: { label: 'Khó', speed: 1.03, shortcut: 0.7, tongueChance: 0.85, delay: 0.25, dodge: 0.65, skill: 0.85, bite: 0.25 },
 };

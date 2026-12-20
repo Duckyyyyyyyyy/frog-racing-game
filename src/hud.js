@@ -115,7 +115,7 @@ export class HUD {
     this.mapBg = c;
   }
 
-  big(text, color = 'yellow', dur = 1.2) {
+  big(text, color = 'yellow', dur = 1.0) {
     const e = this.el.big;
     e.textContent = text;
     e.className = 'big show c-' + color;
@@ -155,10 +155,12 @@ export class HUD {
         if (r.finished && !P.finished) gap = 'về đích';
       }
       row.children[3].textContent = gap;
+      const me = order.indexOf(P);
+      row.style.display = k === 0 || Math.abs(k - me) <= 2 ? '' : 'none';
     });
     if (this.nShown !== order.length) {
       this.nShown = order.length;
-      this.standRows.forEach((row, k) => (row.style.display = k < order.length ? '' : 'none'));
+      this.standRows.forEach((row, k) => { if (k >= order.length) row.style.display = 'none'; });
       el.rank.parentNode.querySelector('small').textContent = '/' + order.length;
     }
     // vật phẩm
@@ -180,6 +182,7 @@ export class HUD {
     el.item.classList.toggle('has', !!P.item && P.rollT <= 0);
     el.cnt.textContent = P.item === 'triple' && P.rollT <= 0 ? '×' + P.itemCount : '';
     el.iname.textContent = name;
+    el.iname.classList.toggle('empty', !icon);
     // tốc độ
     el.spd.textContent = Math.max(0, Math.round(P.speed));
     let sub = 'm/s';
@@ -253,28 +256,59 @@ export class HUD {
     if (this.bigT > 0) { this.bigT -= dt; if (this.bigT <= 0) el.big.classList.remove('show'); }
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) el.flash.classList.remove('show'); }
     this.drawMap();
+    this.tgtReady = !!tgt && ready;
     this.updateHints(dt);
   }
 
-  updateHints() {
-    const g = this.g, el = this.el;
-    let h = '';
-    const rt = g.raceTime;
+  // Gợi ý hiện đúng lúc cần: mỗi gợi ý một lần, nhớ qua các lần chơi
+  updateHints(dt) {
+    const g = this.g, el = this.el, P = g.player;
+    if (!this.seen) {
+      try { this.seen = new Set(JSON.parse(localStorage.getItem('duaech-hints') || '[]')); } catch (e) { this.seen = new Set(); }
+      this.cur = null; this.curT = 0;
+    }
     const tc = g.touch && g.touch.on;
-    if (g.phase === 'countdown') h = tc ? 'Chạm vùng lái bên trái đúng lúc số 1 biến mất để xuất phát vọt. Chạm sớm quá thì ếch trượt chân.' : 'Bấm W đúng lúc số 1 biến mất để xuất phát vọt. Bấm sớm quá thì ếch trượt chân.';
-    else if (g.racing && g.player.laps <= 0 && !g.player.finished) {
-      if (rt < 6) h = tc ? 'Ếch tự chạy · kéo ngang bên trái để lái · giữ Nhảy để nhảy cao hơn' : 'W/↑ chạy · A/D lái · Space nhảy (giữ để nhảy cao hơn)';
-      else if (rt < 12) h = tc ? 'Nút Lưỡi: kéo người trong nón hồng · lái nhẹ để chọn mục tiêu' : 'Chuột trái: phóng lưỡi kéo người trong nón hồng · rê chuột để chọn mục tiêu';
-      else if (rt < 18) h = tc ? 'Giữ Trượt bụng khi vào cua, thả ra để tăng tốc' : 'Shift + lái: trượt bụng ở khúc cua, thả ra để tăng tốc';
-      else if (rt < 24) h = tc ? 'Chạy qua Bông Súng Bí Ẩn để nhận vật phẩm · chạm ô vật phẩm để dùng' : 'Chạy qua Bông Súng Bí Ẩn để nhận vật phẩm · E để dùng';
-      else if (rt < 30) h = tc ? 'Bấm Nhảy ngay trước khi chạm đất để Đáp Chuẩn và lấy thêm tốc độ' : 'Bấm Space ngay trước khi chạm đất để Đáp Chuẩn và lấy thêm tốc độ';
-      else if (rt < 38) h = 'Nhảy lên đớp ruồi xanh để nhảy cao hơn · muỗi cho bạn nhảy đôi';
+    let h = '';
+    if (g.phase === 'countdown') {
+      h = tc ? 'Chạm vùng lái đúng lúc số 1 tắt để xuất phát vọt' : 'Giữ W từ đầu là xuất phát thường · bấm W đúng lúc số 1 tắt để vọt';
+      this.cur = null;
+    } else if (g.racing && P && !P.finished && P.state === 'ride') {
+      const want = (id) => !this.seen.has(id) && (!this.cur || this.cur === id);
+      const tr = g.track;
+      if (this.cur) { this.curT -= dt; if (this.curT <= 0) { this.seen.add(this.cur); this.save(); this.cur = null; } }
+      if (!this.cur) {
+        let id = null;
+        if (want('ctl') && g.raceTime < 8) id = 'ctl';
+        else if (want('item') && P.item && P.rollT <= 0) id = 'item';
+        else if (want('tongue') && this.tgtReady) id = 'tongue';
+        else if (want('drift') && P.speed > 15 && Math.abs(tr.curvature(P.hint, Math.round(40 / tr.step))) > 0.45) id = 'drift';
+        else if (want('perfect') && !P.grounded && P.airT > 0.3 && g.raceTime > 15) id = 'perfect';
+        else if (want('short') && ((tr.sA - P.hint + tr.N) % tr.N) * tr.step < 70) id = 'short';
+        else if (want('fly') && g.raceTime > 40) id = 'fly';
+        if (id) { this.cur = id; this.curT = 5; }
+      }
+      const T = {
+        ctl: tc ? 'Ếch tự chạy · kéo ngang bên trái để lái · giữ Nhảy để nhảy cao' : 'W/↑ chạy · A/D lái · Space nhảy (giữ để nhảy cao hơn)',
+        item: tc ? 'Có vật phẩm rồi! Chạm ô vật phẩm để dùng' : 'Có vật phẩm rồi! Bấm E để dùng',
+        tongue: tc ? 'Có người trong tầm: bấm Lưỡi để kéo ngã' : 'Có người trong tầm: bấm chuột trái để kéo ngã',
+        drift: tc ? 'Sắp vào cua: giữ Trượt bụng, thả ra để tăng tốc' : 'Sắp vào cua: giữ Shift + lái để trượt bụng, thả ra để tăng tốc',
+        perfect: tc ? 'Bấm Nhảy ngay trước khi chạm đất để Đáp Chuẩn' : 'Bấm Space ngay trước khi chạm đất để Đáp Chuẩn',
+        fly: 'Nhảy lên đớp ruồi xanh để nhảy cao hơn · muỗi cho nhảy đôi',
+        short: 'Phía trước có đường tắt lá sen: lái ra mép rồi chạy lên lá sen to, lá sẽ tự nảy bạn qua',
+      };
+      if (this.cur) h = T[this.cur];
     }
     if (h !== this.lastHint) {
       el.hint.textContent = h;
       el.hint.classList.toggle('show', !!h);
       this.lastHint = h;
     }
+    // chữ hướng dẫn phím vật phẩm chỉ cần lúc đầu
+    this.root.classList.toggle('learned', this.seen.has('item'));
+  }
+
+  save() {
+    try { localStorage.setItem('duaech-hints', JSON.stringify([...this.seen])); } catch (e) {}
   }
 
   drawMap() {

@@ -365,6 +365,7 @@ function animalParts(f, rig, head, k) {
 let kawaiiFace;
 const pastel = (hex, k = 0.38) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString();
 const TOPPERS = ['sprout', 'flower', 'star', 'cherry', 'pompom', 'heart', 'leaf', 'cloud'];
+const TOPPER_OF = { 'Ba Lúa': 'star', 'Mèo Sen': 'flower', 'Gió Nồm': 'cloud', 'Mây Chiều': 'sprout', 'Đậu Đỏ': 'cherry', 'Bạn': 'heart' };
 function topper(kind, mat2) {
   const t = new THREE.Group();
   const add = (geo, m, x, y, z, sx, sy, sz, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy ?? sx, sz ?? sx); o.rotation.z = rz; o.castShadow = true; t.add(o); return o; };
@@ -429,6 +430,25 @@ export function makeRider(r) {
   const face = decal(kawaiiFace, 2.0, Math.PI * 0.4, Math.PI * 0.74);
   face.scale.copy(head.scale);
   headG.add(face);
+  // tóc ngắn ôm sau gáy và hai bên, để nhìn từ sau lưng vẫn ra người
+  const hairM = cel({ color: pastel(r.hair || '#4a3428', 0.3) });
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 12, Math.PI / 2 + 1.2, Math.PI * 2 - 2.4, Math.PI * 0.2, Math.PI * 0.44), hairM);
+  hair.scale.set(HR * 1.22, HR * 0.96, HR * 1.05);
+  hair.castShadow = true;
+  headG.add(hair);
+  // nơ nhỏ sau gáy cùng màu áo
+  const bowM = cel({ color: pastel(r.shirt, 0.2) });
+  for (const sx of [-1, 1]) {
+    const w = new THREE.Mesh(sphereLo, bowM);
+    w.scale.set(0.11, 0.08, 0.05);
+    w.position.set(sx * 0.1, -0.08, -HR * 1.02);
+    w.rotation.z = sx * 0.35;
+    headG.add(w);
+  }
+  const knot = new THREE.Mesh(sphereLo, bowM);
+  knot.scale.set(0.05, 0.05, 0.05);
+  knot.position.set(0, -0.08, -HR * 1.05);
+  headG.add(knot);
   if (r.hat === 'nonla') {
     // nón lá tròn trịa màu kem
     const nl = cel({ color: '#f8e8b0', side: THREE.DoubleSide });
@@ -455,7 +475,7 @@ export function makeRider(r) {
     let h = 2166136261;
     for (const ch of r.name || '') { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
     h = (h * 131) >>> 0;
-    const tp = topper(TOPPERS[(h >>> 3) % TOPPERS.length], hatTrim);
+    const tp = topper(TOPPER_OF[r.name] || TOPPERS[(h >>> 3) % TOPPERS.length], hatTrim);
     tp.position.y = HR * 0.94;
     headG.add(tp);
   }
