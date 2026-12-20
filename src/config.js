@@ -117,14 +117,14 @@ export function frogStats(f) {
 
 // Người cưỡi AI (tên lấy theo UI prototype) và người chơi
 export const RIDERS = [
-  { name: 'Bạn', shirt: '#e8692f', helmet: '#f5c451', dot: '#F5C451', skin: '#e9b98f' },
-  { name: 'TômKhô', shirt: '#b5643a', helmet: '#f2efe6', dot: '#B5643A', skin: '#d9a07a', hat: 'nonla' },
-  { name: 'BaLúa', shirt: '#2e5a88', helmet: '#c2452d', dot: '#2E5A88', skin: '#c98d68' },
-  { name: 'MèoSen', shirt: '#3f8f4a', helmet: '#f7d9e4', dot: '#3F8F4A', skin: '#f0c9a6' },
-  { name: 'GióNồm', shirt: '#9b6bc9', helmet: '#2a2a2a', dot: '#9B6BC9', skin: '#e3b08a' },
-  { name: 'CáLóc', shirt: '#e2683c', helmet: '#3a6b6f', dot: '#E2683C', skin: '#b97f5c', hat: 'nonla' },
-  { name: 'MâyChiều', shirt: '#5bb3d6', helmet: '#ffffff', dot: '#5BB3D6', skin: '#f2cfae' },
-  { name: 'ĐậuĐỏ', shirt: '#c2452d', helmet: '#f5c451', dot: '#C2452D', skin: '#d39a74' },
+  { name: 'Bạn', shirt: '#e8692f', helmet: '#f5c451', dot: '#F5C451', skin: '#e9b98f', hair: '#3a2a22' },
+  { name: 'TômKhô', shirt: '#b5643a', helmet: '#f2efe6', dot: '#B5643A', skin: '#d9a07a', hat: 'nonla', hair: '#5a3a26' },
+  { name: 'BaLúa', shirt: '#2e5a88', helmet: '#c2452d', dot: '#2E5A88', skin: '#c98d68', hair: '#2a1e1a' },
+  { name: 'MèoSen', shirt: '#3f8f4a', helmet: '#f7d9e4', dot: '#3F8F4A', skin: '#f0c9a6', hair: '#8a4a2a' },
+  { name: 'GióNồm', shirt: '#9b6bc9', helmet: '#2a2a2a', dot: '#9B6BC9', skin: '#e3b08a', hair: '#1e1a22' },
+  { name: 'CáLóc', shirt: '#e2683c', helmet: '#3a6b6f', dot: '#E2683C', skin: '#b97f5c', hat: 'nonla', hair: '#6a3a28' },
+  { name: 'MâyChiều', shirt: '#5bb3d6', helmet: '#ffffff', dot: '#5BB3D6', skin: '#f2cfae', hair: '#3a2a40' },
+  { name: 'ĐậuĐỏ', shirt: '#c2452d', helmet: '#f5c451', dot: '#C2452D', skin: '#d39a74', hair: '#9a5a30' },
 ];
 
 export const DIFFICULTY = {

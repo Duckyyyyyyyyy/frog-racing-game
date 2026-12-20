@@ -13,7 +13,7 @@ export const ICONS = {
   mushroom: `<svg viewBox="0 0 64 64"><path d="M8 34c0-14 11-24 24-24s24 10 24 24z" fill="#e8692f"/><circle cx="22" cy="24" r="5" fill="#fff6e0"/><circle cx="38" cy="19" r="4" fill="#fff6e0"/><circle cx="45" cy="29" r="3.5" fill="#fff6e0"/><rect x="23" y="34" width="18" height="18" rx="7" fill="#f4e9cf"/><circle cx="28" cy="42" r="2" fill="#333"/><circle cx="36" cy="42" r="2" fill="#333"/></svg>`,
   seed: `<svg viewBox="0 0 64 64"><ellipse cx="32" cy="34" rx="15" ry="18" fill="#6b4a2a"/><ellipse cx="27" cy="27" rx="5" ry="7" fill="#9c7448"/><path d="M32 16c-2-6 2-10 6-10" stroke="#3f8f4a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M48 34h10M52 28l6 6-6 6" stroke="#F5C451" stroke-width="4" fill="none" stroke-linecap="round"/></svg>`,
   bubble: `<svg viewBox="0 0 64 64"><circle cx="32" cy="34" r="20" fill="#b8f0a0" fill-opacity=".55" stroke="#7cc860" stroke-width="3"/><ellipse cx="25" cy="26" rx="6" ry="4" fill="#fff" fill-opacity=".8" transform="rotate(-30 25 26)"/><circle cx="46" cy="15" r="5" fill="#b8f0a0" fill-opacity=".6" stroke="#7cc860" stroke-width="2"/></svg>`,
-  shield: `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#4f9b3a"/><path d="M32 32L32 8M32 32L54 22M32 32L52 46M32 32L32 56M32 32L12 46M32 32L10 22" stroke="#8cc463" stroke-width="2.5"/><path d="M32 32L41 8A24 24 0 0 0 23 8z" fill="#0F2A2E"/></svg>`,
+  shield: `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#4f9b3a"/><path d="M32 32L32 8M32 32L54 22M32 32L52 46M32 32L32 56M32 32L12 46M32 32L10 22" stroke="#8cc463" stroke-width="2.5"/><path d="M32 32L41 8A24 24 0 0 0 23 8z" fill="#5b3a5e"/></svg>`,
   magic: `<svg viewBox="0 0 64 64"><path d="M10 40c10-2 16-12 26-12s14 6 14 12-6 10-10 6" stroke="#F28FB0" stroke-width="8" fill="none" stroke-linecap="round"/><circle cx="40" cy="46" r="6" fill="#F28FB0"/><path d="M48 10l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#F5C451"/><path d="M16 14l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z" fill="#F5C451"/></svg>`,
 };
 ICONS.triple = ICONS.mushroom;
@@ -48,7 +48,7 @@ export class HUD {
       <div class="charge" id="h-charge"><div class="bar"><i id="h-cbar"></i></div><div class="cl" id="h-cl">Giữ Space: nhảy tích lực</div></div>
       <div class="br">
         <div class="tongue" id="h-tongue">
-          <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" stroke="#2A4E52" stroke-width="9" fill="rgba(15,42,46,.88)"/><circle id="h-tring" cx="50" cy="50" r="42" stroke="#F28FB0" stroke-width="9" fill="none" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="264" stroke-dashoffset="0"/></svg>
+          <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" stroke="#f8cfe0" stroke-width="9" fill="rgba(255,250,246,.88)"/><circle id="h-tring" cx="50" cy="50" r="42" stroke="#F28FB0" stroke-width="9" fill="none" stroke-linecap="round" transform="rotate(-90 50 50)" stroke-dasharray="264" stroke-dashoffset="0"/></svg>
           <div class="tv" id="h-tv">SẴN</div><div class="tk">Lưỡi · chuột trái</div>
         </div>
         <div class="speed"><span id="h-spd">0</span><small id="h-sub">m/s</small></div>
@@ -96,13 +96,13 @@ export class HUD {
       if (i) g.lineTo(x, y); else g.moveTo(x, y);
     }
     g.closePath();
-    g.strokeStyle = '#2A4E52';
+    g.strokeStyle = '#f8cfe0';
     g.lineWidth = 16;
     g.stroke();
-    g.strokeStyle = '#c9b48a';
+    g.strokeStyle = '#ffdf96';
     g.lineWidth = 8;
     g.stroke();
-    g.fillStyle = '#7cc860';
+    g.fillStyle = '#6fd65a';
     for (const p of tr.pads) {
       const [x, y] = this.mp(p.x, p.z);
       g.beginPath();
@@ -110,7 +110,7 @@ export class HUD {
       g.fill();
     }
     const [sx, sy] = this.mp(tr.px[0], tr.pz[0]);
-    g.fillStyle = '#F4F1E6';
+    g.fillStyle = '#ffffff';
     g.fillRect(sx - 3, sy - 10, 6, 20);
     this.mapBg = c;
   }
@@ -289,7 +289,7 @@ export class HUD {
       c.fillStyle = r.rider.dot;
       c.fill();
       c.lineWidth = 2;
-      c.strokeStyle = '#0F2A2E';
+      c.strokeStyle = '#5b3a5e';
       c.stroke();
     }
     const P = g.player;
@@ -303,7 +303,7 @@ export class HUD {
     c.fillStyle = '#F5C451';
     c.fill();
     c.lineWidth = 3;
-    c.strokeStyle = '#0F2A2E';
+    c.strokeStyle = '#5b3a5e';
     c.stroke();
     c.restore();
   }

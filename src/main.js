@@ -156,8 +156,7 @@ class Game {
 
   initRenderer() {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.level !== 'low', powerPreference: 'high-performance' }));
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 0.92;
+    r.toneMapping = THREE.NoToneMapping;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -217,7 +216,7 @@ class Game {
     const m = MAPS[this.mapIdx];
     document.querySelectorAll('#map button').forEach((x) => x.classList.toggle('sel', +x.dataset.v === this.mapIdx));
     const sub = document.querySelector('#menu .sub');
-    if (sub) sub.textContent = `Bản chơi thử 0.7 · ${m.name} · 3 vòng · 8 tay đua`;
+    if (sub) sub.textContent = `Bản chơi thử 0.8 · ${m.name} · 3 vòng · 8 tay đua`;
     const d = document.getElementById('map-desc');
     if (d) d.textContent = m.desc;
   }
@@ -605,7 +604,7 @@ class Game {
     if (this.phase === 'menu') {
       const a = this.time * 0.25;
       const fw = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw));
-      cam.position.set(p.x + Math.sin(a + P.yaw) * 7.5, p.y + 2.6 + Math.sin(this.time * 0.4) * 0.4, p.z + Math.cos(a + P.yaw) * 7.5);
+      cam.position.set(p.x + Math.sin(a + P.yaw) * 8.6, p.y + 2.7 + Math.sin(this.time * 0.4) * 0.4, p.z + Math.cos(a + P.yaw) * 8.6);
       // đặt ếch lệch sang phải màn hình để khỏi bị bảng menu che
       const rx = -(p.z - cam.position.z), rz = p.x - cam.position.x;
       const rl = Math.hypot(rx, rz) || 1;
@@ -622,7 +621,7 @@ class Game {
     this.camYaw = this.camInit ? this.camYaw + (((yaw + driftRot - this.camYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 5) : yaw;
     const cy = this.camYaw + look;
     const fx = Math.sin(cy), fz = Math.cos(cy);
-    let dist = 7, height = 3;
+    let dist = 6.2, height = 2.75;
     if (this.phase === 'countdown') {
       // lia từ trước mặt ra sau lưng
       const f = clamp(this.cdT / 2.6, 0, 1);

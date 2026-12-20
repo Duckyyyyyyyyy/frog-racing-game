@@ -435,3 +435,41 @@ export function toonMudTexture(base = '#8a5a34', dark = '#6a4226', hi = '#c9925e
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
 }
+
+// Mặt nước kiểu hoạt hình: nền trong xanh, các gợn sóng trắng ngắn, lặp liền mạch
+export function toonWaterTexture(base, deep, seed = 41) {
+  const S = 256;
+  const [c, g] = canvas(S, S);
+  const r = rnd(seed);
+  g.fillStyle = base;
+  g.fillRect(0, 0, S, S);
+  // mảng đậm nhạt mềm
+  for (let k = 0; k < 7; k++) {
+    const x = r() * S, y = r() * S, rad = 40 + r() * 50;
+    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
+      const grd = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, rad);
+      grd.addColorStop(0, deep + '55');
+      grd.addColorStop(1, deep + '00');
+      g.fillStyle = grd;
+      g.fillRect(x + dx - rad, y + dy - rad, rad * 2, rad * 2);
+    }
+  }
+  g.lineCap = 'round';
+  for (let k = 0; k < 16; k++) {
+    const x = r() * S, y = r() * S, w = 18 + r() * 26;
+    g.strokeStyle = `rgba(255,255,255,${0.55 + r() * 0.35})`;
+    g.lineWidth = 2.2 + r() * 1.6;
+    for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
+      g.beginPath();
+      for (let t = 0; t <= 1.0001; t += 0.1) {
+        const px = x + dx + (t - 0.5) * w, py = y + dy + Math.sin(t * Math.PI * 2) * 2.6;
+        t ? g.lineTo(px, py) : g.moveTo(px, py);
+      }
+      g.stroke();
+    }
+  }
+  const t = tex(c, 1);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}

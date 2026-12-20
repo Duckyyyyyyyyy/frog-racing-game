@@ -3,7 +3,7 @@ import { mergeSiblings } from './merge.js';
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ROAD_HALF, VERGE_END, PAD_Y } from './track.js';
-import { mudTexture, toonMudTexture, waterNormals, checkerTexture, bannerTexture, signTexture, glowTexture, toonRoadTexture, toonGrassTexture, foamTexture, curbTexture } from './textures.js';
+import { mudTexture, toonMudTexture, waterNormals, checkerTexture, bannerTexture, signTexture, glowTexture, toonRoadTexture, toonGrassTexture, foamTexture, curbTexture, toonWaterTexture } from './textures.js';
 import { toonMat, outlineMat, addOutlines } from './toon.js';
 
 function rnd(seed) {
@@ -124,10 +124,11 @@ export function buildWorld(root, renderer, track, quality) {
   wnLo.wrapS = wnLo.wrapT = THREE.RepeatWrapping;
   wnLo.repeat.set(300, 300);
   wnLo.needsUpdate = true;
-  const waterLo = new THREE.Mesh(
-    waterGeo,
-    new THREE.MeshStandardMaterial({ color: col(T.water), roughness: 0.12, metalness: 0.15, normalMap: wnLo, normalScale: new THREE.Vector2(0.3, 0.3) })
-  );
+  // nước kiểu hoạt hình: màu trong, gợn sóng trắng trôi chậm (dùng cho mọi mức đồ họa)
+  const waterTex = toonWaterTexture(T.water, T.waterDeep, hash(def.id + 'w'));
+  waterTex.repeat.set(300, 300);
+  const waterLo = new THREE.Mesh(waterGeo, toonMat({ map: waterTex, fill: 0.25, rim: 0 }));
+  world.waterTex = waterTex;
   waterLo.rotation.x = -Math.PI / 2;
   waterLo.receiveShadow = true;
   scene.add(waterLo);
@@ -785,32 +786,37 @@ export function buildWorld(root, renderer, track, quality) {
     scatter(bambooGeo, toonMat({ vertexColors: true, rim: 0.2 }), items, 'palm', { outline: true });
   }
 
-  // ---------- Cây tròn trên đảo (mọi đường đua) ----------
+  // ---------- Cây kẹo mút trên đảo (mọi đường đua): tán tròn màu pastel trên thân nhỏ ----------
+  const treeCols = (T.treeCols || [T.treeFar, T.grass]).map(col);
   {
-    const parts = [];
-    const trunk = new THREE.CylinderGeometry(0.35, 0.5, 3, 7);
-    trunk.translate(0, 1.5, 0);
-    parts.push(colorize(trunk, '#8a6444'));
-    const cr = col(T.treeFar).lerp(col(T.grass), 0.5);
-    for (let k = 0; k < 4; k++) {
-      const b = new THREE.SphereGeometry(1, 12, 9);
-      const s = [2.2, 1.7, 1.6, 1.4][k];
-      b.scale(s, s * 0.9, s);
-      b.translate([0, 1.2, -1.1, 0.2][k], [4.4, 3.9, 3.8, 5.6][k], [0, 0.5, 0.3, -0.6][k]);
-      parts.push(colorize(b, [cr.r * (k ? 1.1 : 1), cr.g * (k ? 1.1 : 1), cr.b]));
+    const trunk = new THREE.CylinderGeometry(0.28, 0.42, 3.2, 8);
+    trunk.translate(0, 1.6, 0);
+    trunk.deleteAttribute('uv');
+    const crownParts = [];
+    for (const [s, x, y, z] of [[2.5, 0, 4.6, 0], [1.3, 1.7, 4.0, 0.4], [1.2, -1.6, 4.1, -0.3], [1.1, 0.2, 6.3, -0.2]]) {
+      const b = new THREE.SphereGeometry(1, 16, 12);
+      b.scale(s, s * 0.92, s);
+      b.translate(x, y, z);
+      b.deleteAttribute('uv');
+      crownParts.push(b);
     }
-    const treeGeo = mergeGeometries(parts);
-    const items = [];
+    const crownGeo = mergeGeometries(crownParts);
+    const tItems = [], cItems = [];
     islands.forEach(([, , r], k) => {
       for (let j = 0; j < Math.round(r / 8); j++) {
         const [x, z, f] = onIsland(k, 0.55);
         dummy.position.set(x, 0.6 + (1 - f) * 1.2, z);
         dummy.rotation.set(0, R() * 6, 0);
         dummy.scale.setScalar(0.9 + R() * 0.8);
-        items.push({ m: take() });
+        const m = take();
+        tItems.push({ m });
+        cItems.push({ m, c: treeCols[Math.floor(R() * treeCols.length)].clone().multiplyScalar(0.94 + R() * 0.12) });
       }
     });
-    if (items.length) scatter(treeGeo, toonMat({ vertexColors: true, rim: 0.3 }), items, 'palm', { outline: true });
+    if (tItems.length) {
+      scatter(trunk, toonMat({ color: '#a8754a', rim: 0.2 }), tItems, 'palm', { outline: true, cell: 400 });
+      scatter(crownGeo, toonMat({ color: '#ffffff', rim: 0.35, fill: 0.3 }), cItems, 'palm', { outline: true, cell: 400 });
+    }
   }
 
   // ---------- Đồ riêng từng đường đua ----------
@@ -1041,7 +1047,7 @@ export function buildWorld(root, renderer, track, quality) {
   }
   const treeGeo = new THREE.SphereGeometry(1, 10, 7);
   const treeN = 520;
-  const trees = new THREE.InstancedMesh(treeGeo, toonMat({ color: T.treeFar, rim: 0.2 }), treeN);
+  const trees = new THREE.InstancedMesh(treeGeo, toonMat({ color: '#ffffff', rim: 0.2, fill: 0.35 }), treeN);
   for (let k = 0; k < treeN; k++) {
     const a = R() * Math.PI * 2;
     const rr = ext + 330 + R() * 180;
@@ -1050,15 +1056,15 @@ export function buildWorld(root, renderer, track, quality) {
     dummy.rotation.set(0, 0, 0);
     dummy.updateMatrix();
     trees.setMatrixAt(k, dummy.matrix);
-    color.setScalar(0.8 + R() * 0.35);
+    color.copy(treeCols[k % treeCols.length]).multiplyScalar(0.9 + R() * 0.15);
     trees.setColorAt(k, color);
   }
   scene.add(trees);
 
   // ---------- Cập nhật mỗi khung ----------
   world.update = (t, dt) => {
-    if (waterHi && waterHi.visible) waterHi.material.uniforms.time.value += dt * 0.5;
-    else wnLo.offset.set(t * 0.004, t * 0.003);
+    waterTex.offset.x = (waterTex.offset.x + dt * 0.012) % 1;
+    waterTex.offset.y = (waterTex.offset.y + dt * 0.006) % 1;
     foamTex.offset.set(t * 0.03, Math.sin(t * 0.9) * 0.06);
     for (const pm of world.padMeshes) {
       pm.squash *= Math.exp(-dt * 6);
@@ -1095,10 +1101,7 @@ export function buildWorld(root, renderer, track, quality) {
     const sz = q === 'high' ? 60 : 42;
     const c = sun.shadow.camera;
     c.left = c.bottom = -sz; c.right = c.top = sz; c.updateProjectionMatrix();
-    if (q === 'high' && !waterHi) waterHi = makeWaterHi();
-    if (waterHi) waterHi.visible = q === 'high';
-    waterLo.visible = q !== 'high';
-    world.water = q === 'high' ? waterHi : waterLo;
+    world.water = waterLo;
   };
   // ẩn các ô ở xa camera
   world.cull = (cam) => {

@@ -6,8 +6,8 @@ let grad;
 function gradientMap() {
   if (grad) return grad;
   // 4 bậc sáng: vùng tối không quá đen để màu vẫn tươi
-  const data = new Uint8Array([150, 150, 150, 255, 196, 196, 196, 255, 234, 234, 234, 255, 255, 255, 255, 255]);
-  grad = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
+  const data = new Uint8Array([172, 172, 172, 255, 228, 228, 228, 255, 255, 255, 255, 255]);
+  grad = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
   grad.minFilter = grad.magFilter = THREE.NearestFilter;
   grad.generateMipmaps = false;
   grad.needsUpdate = true;

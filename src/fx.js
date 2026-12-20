@@ -21,7 +21,7 @@ export class FX {
         uniforms: { map: { value: glow() }, scale: { value: 600 } },
         vertexShader: `attribute float size; attribute float alpha; attribute vec3 color; varying vec3 vC; varying float vA;
           uniform float scale;
-          void main(){ vC=color; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*scale/max(0.1,-mv.z); gl_Position=projectionMatrix*mv; }`,
+          void main(){ vC=color; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(size*scale/max(0.1,-mv.z), 120.0); gl_Position=projectionMatrix*mv; }`,
         fragmentShader: `uniform sampler2D map; varying vec3 vC; varying float vA;
           void main(){ vec4 t=texture2D(map,gl_PointCoord); if(t.a*vA<0.01) discard; gl_FragColor=vec4(vC, t.a*vA); }`,
         transparent: true,
@@ -63,7 +63,7 @@ export class FX {
   dust(x, y, z, n = 8) {
     for (let k = 0; k < n; k++) {
       const a = Math.random() * 6.28, s = 1 + Math.random() * 3;
-      this.add(this.parts, x + Math.cos(a) * 0.6, y + 0.2, z + Math.sin(a) * 0.6, Math.cos(a) * s, 0.8 + Math.random() * 1.5, Math.sin(a) * s, 0.7 + Math.random() * 0.5, 0.9 + Math.random() * 0.8, 0xa58a68, -1.5, 2, 1.4);
+      this.add(this.parts, x + Math.cos(a) * 0.6, y + 0.2, z + Math.sin(a) * 0.6, Math.cos(a) * s, 0.8 + Math.random() * 1.5, Math.sin(a) * s, 0.7 + Math.random() * 0.5, 0.7 + Math.random() * 0.6, 0xfff1dc, -1.5, 2, 1.2);
     }
   }
   splash(x, y, z, n = 20) {

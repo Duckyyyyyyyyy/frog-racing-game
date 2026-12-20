@@ -69,7 +69,8 @@ export class Racer {
     const rider = makeRider(this.rider);
     this.riderVis = rider;
     frog.seat.add(rider.group);
-    rider.group.position.set(0, 0.12, -0.05);
+    rider.group.position.set(0, 0.2, -0.05);
+    rider.group.scale.setScalar(1.12);
     // lưỡi
     const tmat = toonMat({ color: 0xff7d9c, emissive: 0x3a0a14, emissiveIntensity: 1, rim: 0.4 });
     const tg = new THREE.CylinderGeometry(0.11, 0.11, 1, 10, 1, true);
