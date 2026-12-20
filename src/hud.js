@@ -156,6 +156,11 @@ export class HUD {
       }
       row.children[3].textContent = gap;
     });
+    if (this.nShown !== order.length) {
+      this.nShown = order.length;
+      this.standRows.forEach((row, k) => (row.style.display = k < order.length ? '' : 'none'));
+      el.rank.parentNode.querySelector('small').textContent = '/' + order.length;
+    }
     // vật phẩm
     let icon = '', name = 'Chưa có vật phẩm';
     if (P.rollT > 0) {

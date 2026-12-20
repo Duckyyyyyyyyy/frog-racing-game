@@ -70,7 +70,7 @@ export class Insects {
       }
       // bị ăn
       for (const r of g.racers) {
-        if (r.state !== 'ride') continue;
+        if (r.state !== 'ride' || r.remote) continue;
         r.mouth(v);
         const rad = r.grounded ? CFG.eatRadiusGround + 0.3 : CFG.eatRadiusAir;
         const my = r.grounded ? v.y + 0.45 : v.y + 0.3;

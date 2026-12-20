@@ -122,6 +122,15 @@ export class Combat {
 
   bite(victim, shooter) {
     const t = shooter.tongue;
+    if (shooter.remote) {
+      // lưỡi của người ở máy khác: báo máy đó tự xử lý, ở đây chỉ hiện hiệu ứng
+      this.g.net.emit({ k: 'bite', s: shooter.idx, v: victim.idx });
+      victim.incoming = null;
+      this.g.audio.play('bite', victim);
+      this.g.fx.burst(t.tipX, t.tipY, t.tipZ, 0xf28fb0, 20, 6);
+      if (victim.isPlayer) this.g.hud.big('CẮN LƯỠI!', 'pink');
+      return;
+    }
     shooter.stunT = CFG.tongue.biteStun;
     t.cd = shooter.st.tongueCd;
     t.cdMax = t.cd;
@@ -221,8 +230,13 @@ export class Combat {
       if (r.isPlayer) g.hud.flash(`${o.name} đang miễn nhiễm`, 'muted');
       return;
     }
-    if (o.tryShield()) return;
-    o.hitByTongue(r);
+    if (o.remote) {
+      this.g.net.emit({ k: 'tongue', s: r.idx, v: o.idx });
+      if (o.shieldT > 0) { g.fx.burst(o.x, o.y + 1.5, o.z, 0x7ccf6a, 26, 6); return; }
+    } else {
+      if (o.tryShield()) return;
+      o.hitByTongue(r);
+    }
     if (!second) r.setBoost(CFG.tongue.shooterBoost[0], CFG.tongue.shooterBoost[1], false);
     g.audio.play('slap', o);
     g.fx.burst(o.x, o.y + 1.6, o.z, 0xf28fb0, 22, 6);
@@ -256,10 +270,8 @@ export class Combat {
     } else if (it === 'seed') {
       const a = r.yaw + (back ? Math.PI : 0);
       const sx = Math.sin(a), sz = Math.cos(a);
-      const m = new THREE.Mesh(this.seedGeo, this.seedMat);
-      m.castShadow = true;
-      g.scene.add(m);
-      this.projectiles.push({ m, x: r.x + sx * 2.5, z: r.z + sz * 2.5, y: r.y + 1, dx: sx, dz: sz, dist: 0, owner: r, t: 0, hint: r.hint });
+      this.addSeed(r, r.x + sx * 2.5, r.y + 1, r.z + sz * 2.5, sx, sz);
+      if (g.net) g.net.emit({ k: 'seed', s: r.idx, x: r.x + sx * 2.5, y: r.y + 1, z: r.z + sz * 2.5, dx: sx, dz: sz });
       g.audio.play('shoot', r);
     } else if (it === 'bubble') {
       const a = r.yaw + (back ? 0 : Math.PI);
@@ -267,10 +279,9 @@ export class Combat {
       const x = r.x + Math.sin(a) * dist, z = r.z + Math.cos(a) * dist;
       const s = g.track.surface(x, z, r.hint, {});
       if (s.kind !== 'deep') {
-        const m = new THREE.Mesh(this.bubbleGeo, this.bubbleMat);
-        m.position.set(x, s.h + 1.1, z);
-        g.scene.add(m);
-        this.bubbles.push({ m, x, z, y: s.h, t: 0, owner: r });
+        const id = r.idx + '-' + (this.bubbleN = (this.bubbleN || 0) + 1);
+        this.addBubble(r, x, s.h, z, id);
+        if (g.net) g.net.emit({ k: 'bubble', s: r.idx, x, y: s.h, z, id });
       }
       g.audio.play('bubble', r);
     } else if (it === 'shield') {
@@ -289,7 +300,7 @@ export class Combat {
 
   step(dt) {
     const g = this.g;
-    for (const r of g.racers) this.stepTongue(r, dt);
+    for (const r of g.racers) if (!r.remote) this.stepTongue(r, dt);
     // bông súng
     for (const b of this.boxes) {
       if (!b.active) {
@@ -298,12 +309,11 @@ export class Combat {
         continue;
       }
       for (const r of g.racers) {
-        if (r.state === 'respawn') continue;
+        if (r.state === 'respawn' || r.remote) continue;
         const dx = r.x - b.x, dz = r.z - b.z;
         if (dx * dx + dz * dz < 2.6 * 2.6 && Math.abs(r.y + 1 - b.y) < 2.8) {
-          b.active = false;
-          b.t = CFG.itemRespawn;
-          b.grp.visible = false;
+          this.takeBox(b);
+          if (g.net) g.net.emit({ k: 'box', i: this.boxes.indexOf(b) });
           g.fx.burst(b.x, b.y, b.z, 0xf7a0c8, 18, 5);
           g.audio.play('box', r);
           if (!r.item && r.rollT <= 0) {
@@ -332,6 +342,7 @@ export class Combat {
         if ((o === p.owner && p.t < 0.6) || o.state === 'respawn') continue;
         if (Math.hypot(o.x - p.x, o.z - p.z) < 1.6 && p.y > o.y - 0.3 && p.y < o.y + 2.4) {
           dead = true;
+          if (o.remote) break; // máy của người đó tự tính trúng
           if (o.state !== 'ride' || o.immuneT > 0) break;
           if (o.tryShield()) break;
           if (o.grounded) o.knock(ITEMS.seed.knock);
@@ -354,11 +365,12 @@ export class Combat {
       b.m.scale.set(1 + Math.sin(b.t * 5) * 0.04, 1 - Math.sin(b.t * 5) * 0.04, 1);
       let pop = b.t > 45;
       for (const o of g.racers) {
-        if ((o === b.owner && b.t < 1) || o.state !== 'ride') continue;
+        if ((o === b.owner && b.t < 1) || o.state !== 'ride' || o.remote) continue;
         if (Math.hypot(o.x - b.x, o.z - b.z) < 2.1 && o.y - b.y < 1.0) {
           pop = true;
           if (o.tryShield()) break;
           o.spin(ITEMS.bubble.spin);
+          if (g.net && b.id) g.net.emit({ k: 'pop', id: b.id });
           if (o.isPlayer) g.hud.flash('Dính bong bóng nhớt!', 'red');
           if (b.owner.isPlayer && o !== b.owner) g.hud.flash(`${o.name} dính bẫy của bạn!`, 'yellow');
           break;
@@ -371,6 +383,56 @@ export class Combat {
         this.bubbles.splice(k, 1);
       }
     }
+  }
+
+  takeBox(b) {
+    b.active = false;
+    b.t = CFG.itemRespawn;
+    b.grp.visible = false;
+  }
+  addSeed(owner, x, y, z, dx, dz) {
+    const m = new THREE.Mesh(this.seedGeo, this.seedMat);
+    m.castShadow = true;
+    this.g.scene.add(m);
+    this.projectiles.push({ m, x, z, y, dx, dz, dist: 0, owner, t: 0, hint: owner.hint });
+  }
+  addBubble(owner, x, y, z, id) {
+    const m = new THREE.Mesh(this.bubbleGeo, this.bubbleMat);
+    m.position.set(x, y + 1.1, z);
+    this.g.scene.add(m);
+    this.bubbles.push({ m, x, z, y, t: 0, owner, id });
+  }
+  popBubble(id) {
+    const k = this.bubbles.findIndex((b) => b.id === id);
+    if (k < 0) return;
+    const b = this.bubbles[k];
+    this.g.fx.burst(b.x, b.y + 1, b.z, 0xb8f0a0, 20, 5);
+    this.g.scene.remove(b.m);
+    this.bubbles.splice(k, 1);
+  }
+  // sự kiện từ máy khác
+  netEvent(e) {
+    const g = this.g, R = g.racers;
+    const s = R[e.s], v = R[e.v];
+    if (e.k === 'tongue' && v && s && !v.remote) {
+      if (v.incoming === s) v.incoming = null;
+      if (v.state !== 'ride' || v.immuneT > 0 || v.tryShield()) return;
+      v.hitByTongue(s);
+      g.audio.play('slap', v);
+      g.fx.burst(v.x, v.y + 1.6, v.z, 0xf28fb0, 22, 6);
+      g.shake(v, 0.5);
+      if (v.isPlayer) g.hud.flash(`${s.name} kéo bạn ngã!`, 'red');
+    } else if (e.k === 'bite' && s && v && !s.remote) {
+      const t = s.tongue;
+      s.stunT = CFG.tongue.biteStun;
+      t.cd = s.st.tongueCd;
+      t.cdMax = t.cd;
+      if (t.state !== 'idle') this.endTongue(s);
+      if (s.isPlayer) g.hud.flash(`${v.name} cắn lưỡi bạn! Choáng 0,8 giây`, 'red');
+    } else if (e.k === 'seed' && s && s.remote) this.addSeed(s, e.x, e.y, e.z, e.dx, e.dz);
+    else if (e.k === 'bubble' && s && s.remote) this.addBubble(s, e.x, e.y, e.z, e.id);
+    else if (e.k === 'pop') this.popBubble(e.id);
+    else if (e.k === 'box' && this.boxes[e.i] && this.boxes[e.i].active) { const b = this.boxes[e.i]; this.takeBox(b); g.fx.burst(b.x, b.y, b.z, 0xf7a0c8, 18, 5); }
   }
 
   render(dt, time) {

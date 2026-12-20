@@ -12,6 +12,7 @@ import { FX } from './fx.js';
 import { HUD, fmtTime } from './hud.js';
 import { makeStork, makeFrog, makeRider } from './models.js';
 import { Touch } from './touch.js';
+import { Net, cleanCode, unpack } from './net.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -43,6 +44,9 @@ class Game {
     this.raceTime = 0;
     this.shakeAmt = 0;
     this.stats = { hits: {} };
+    this.net = null; // chơi cùng bạn bè
+    this.mpPhase = null; // lobby | loading | race
+    this.mpRoster = null;
     this.pixelRatio = 1;
     this.initRenderer();
     this.buildScene();
@@ -213,7 +217,7 @@ class Game {
     const m = MAPS[this.mapIdx];
     document.querySelectorAll('#map button').forEach((x) => x.classList.toggle('sel', +x.dataset.v === this.mapIdx));
     const sub = document.querySelector('#menu .sub');
-    if (sub) sub.textContent = `Bản chơi thử 0.6 · ${m.name} · 3 vòng · 8 tay đua`;
+    if (sub) sub.textContent = `Bản chơi thử 0.7 · ${m.name} · 3 vòng · 8 tay đua`;
     const d = document.getElementById('map-desc');
     if (d) d.textContent = m.desc;
   }
@@ -240,7 +244,24 @@ class Game {
     for (let k = others.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [others[k], others[j]] = [others[j], others[k]]; }
     this.racers = [];
     const tr = this.track;
-    for (let k = 0; k < 8; k++) {
+    if (this.mpRoster && this.net) {
+      // trận chơi cùng bạn bè: mỗi chỗ do một máy điều khiển, ếch máy chạy trên máy chủ phòng
+      this.mpRoster.forEach((s, k) => {
+        const own = s.owner === this.net.myId, isAI = s.owner === 'ai';
+        const local = own || (isAI && this.net.isHost);
+        const base = RIDERS[s.rider] || RIDERS[1];
+        const rider = { ...base, name: isAI ? base.name : s.name };
+        const r = new Racer(this, k, FROGS[s.frog] || FROGS[0], rider, own, isAI ? diff : null);
+        r.remote = !local;
+        r.owner = s.owner;
+        const row = Math.floor(k / 2), col = k % 2;
+        r.place(tr.N - Math.round((9 + row * 7.5 + col * 2.5) / tr.step), col ? 3.2 : -3.2);
+        if (isAI && local) r.ai = new AIBrain(r, diff, k);
+        this.racers.push(r);
+      });
+    }
+    const nSolo = this.racers.length ? 0 : 8;
+    for (let k = 0; k < nSolo; k++) {
       const isP = k === 7; // người chơi ở hàng cuối như kiểu arcade
       const frog = FROGS[isP ? this.cfg.frog : others[k]];
       const rider = isP ? RIDERS[0] : RIDERS[k + 1];
@@ -251,7 +272,7 @@ class Game {
       if (!isP) r.ai = new AIBrain(r, diff, k);
       this.racers.push(r);
     }
-    this.player = this.racers[7];
+    this.player = this.racers.find((r) => r.isPlayer) || this.racers[this.racers.length - 1];
     this.audio.listener = this.player;
     this.order = [...this.racers];
     this.combat = new Combat(this);
@@ -271,8 +292,8 @@ class Game {
     for (const r of this.racers) r.render(1, 0.016, 0);
   }
 
-  startRace() {
-    this.newRace();
+  startRace(fresh = true) {
+    if (fresh) this.newRace();
     this.phase = 'countdown';
     this.cdT = 0;
     this.lastCount = -1;
@@ -322,6 +343,7 @@ class Game {
   bindInput() {
     const map = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'jump', ShiftLeft: 'drift', ShiftRight: 'drift', KeyE: 'item', KeyR: 'look', KeyQ: 'item' };
     window.addEventListener('keydown', (e) => {
+      if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
       if (e.code === 'Escape' || e.code === 'KeyP') { this.togglePause(); return; }
       if (e.code === 'KeyF') { this.toggleFps(); return; }
@@ -336,7 +358,7 @@ class Game {
       const k = map[e.code];
       if (k) this.keys[k] = false;
     });
-    window.addEventListener('blur', () => { this.keys = {}; if (this.phase === 'race') this.togglePause(true); });
+    window.addEventListener('blur', () => { this.keys = {}; if (this.phase === 'race' && !this.mpRoster) this.togglePause(true); });
     this.canvas.addEventListener('mousedown', (e) => {
       // trên màn cảm ứng trình duyệt có thể giả lập thêm cú bấm chuột sau mỗi lần chạm: bỏ qua
       if (this.touch && (this.touch.on || performance.now() - this.touch.lastTouch < 1200)) return;
@@ -399,6 +421,7 @@ class Game {
         n++;
       }
       if (n >= 6) this.acc = 0;
+      if (this.net && this.mpPhase === 'race') this.net.tick(dt);
     }
     const alpha = this.acc / CFG.dt;
     for (const r of this.racers) r.render(this.phase === 'menu' ? 1 : alpha, dt, this.time);
@@ -479,7 +502,7 @@ class Game {
     const leader = this.order[0];
     for (const r of this.racers) {
       r.catchup = (leader.dist - r.dist) / 25 > CFG.catchupGap ? 1.05 : 1;
-      if (r.ai) {
+      if (r.ai && !r.remote) {
         const gap = P.dist - r.dist;
         r.rubber = gap > 60 ? 1.05 : gap < -90 ? 0.95 : 1;
         r.ai.update(dt);
@@ -488,7 +511,7 @@ class Game {
         if (inp.item) this.combat.useItem(r, inp.back);
       }
     }
-    for (const r of this.racers) r.step(dt);
+    for (const r of this.racers) { if (r.remote) r.netStep(dt); else r.step(dt); }
     this.collide();
     this.combat.step(dt);
     this.insects.step(dt);
@@ -503,6 +526,11 @@ class Game {
     // kết thúc
     const timeUp = this.winnerTime !== null && this.raceTime - this.winnerTime > CFG.finishGrace;
     if (!this.resultsShown && ((P.finished && this.finishT > 3.2) || timeUp)) this.showResults(timeUp && !P.finished);
+    else if (this.resultsShown && this.net) {
+      // chơi cùng bạn bè: cập nhật bảng khi những người khác lần lượt về đích
+      this.resT = (this.resT || 0) + dt;
+      if (this.resT > 1) { this.resT = 0; this.fillResults(); }
+    }
   }
 
   collide() {
@@ -510,14 +538,15 @@ class Game {
     for (let a = 0; a < R.length; a++)
       for (let b = a + 1; b < R.length; b++) {
         const A = R[a], B = R[b];
-        if (A.state === 'respawn' || B.state === 'respawn') continue;
+        if (A.state === 'respawn' || B.state === 'respawn' || (A.remote && B.remote)) continue;
         const dx = B.x - A.x, dz = B.z - A.z;
         const d = Math.hypot(dx, dz);
         if (d > 2.3 || d < 1e-4 || Math.abs(A.y - B.y) > 1.6) continue;
         const nx = dx / d, nz = dz / d;
         const over = 2.3 - d;
         const wa = A.st.weight, wb = B.st.weight;
-        const fa = wb / (wa + wb), fb = wa / (wa + wb);
+        let fa = wb / (wa + wb), fb = wa / (wa + wb);
+        if (A.remote) { fa = 0; fb = 1; } else if (B.remote) { fa = 1; fb = 0; }
         A.x -= nx * over * fa; A.z -= nz * over * fa;
         B.x += nx * over * fb; B.z += nz * over * fb;
         A.kx -= nx * 3 * fa; A.kz -= nz * 3 * fa;
@@ -688,17 +717,215 @@ class Game {
     document.getElementById('p-resume').onclick = () => this.togglePause(false);
     document.getElementById('p-restart').onclick = () => this.startRace();
     document.getElementById('p-menu').onclick = () => this.toMenu();
-    document.getElementById('r-again').onclick = () => this.startRace();
+    document.getElementById('r-again').onclick = () => { if (this.net && this.mpRoster) { if (this.net.isHost) this.net.backToLobby(); } else this.startRace(); };
     document.getElementById('r-menu').onclick = () => this.toMenu();
     document.getElementById('mute').onclick = () => { this.audio.init(); this.audio.setMuted(!this.audio.muted); document.getElementById('mute').innerHTML = (this.audio.muted ? 'Bật tiếng' : 'Tắt tiếng') + ' <span class="desk-only">(M)</span>'; };
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.phase === 'race') this.togglePause(true); });
+    this.bindMP();
+  }
+
+  // ---------- Chơi cùng bạn bè ----------
+  bindMP() {
+    const $ = (id) => document.getElementById(id);
+    let name = '';
+    try { name = localStorage.getItem('dua-ech-name') || ''; } catch (e) {}
+    $('mp-name').value = name || 'Ếch ' + (10 + Math.floor(Math.random() * 90));
+    $('mp-frog').innerHTML = FROGS.map((f, k) => `<option value="${k}">${f.name}</option>`).join('');
+    $('mp-map').innerHTML = MAPS.map((m, k) => `<button data-v="${k}">${m.short}</button>`).join('');
+    const myName = () => {
+      const v = $('mp-name').value.trim().slice(0, 14) || 'Ếch';
+      try { localStorage.setItem('dua-ech-name', v); } catch (e) {}
+      return v;
+    };
+    const status = (t) => ($('mp-status').textContent = t || '');
+    const busy = (b) => { for (const id of ['mp-create', 'mp-join']) $(id).disabled = b; $('mp-start').style.opacity = b ? 0.6 : 1; };
+    $('mp-open').onclick = () => this.openMP();
+    $('mp-back').onclick = () => { if (this.net) this.leaveMP(); this.showOverlay('menu'); };
+    $('mp-create').onclick = async () => {
+      busy(true); status('Đang tạo phòng…');
+      const net = new Net(this);
+      this.attachNet(net);
+      net.settings = { map: this.mapIdx, diff: this.cfg.diff, ai: true };
+      try {
+        await net.host(myName(), this.cfg.frog);
+        this.mpPhase = 'lobby';
+        status('');
+        this.renderLobby();
+      } catch (e) {
+        status(net.onStatusText || 'Không tạo được phòng. Kiểm tra mạng rồi thử lại.');
+        this.leaveMP(true);
+      }
+      busy(false);
+    };
+    $('mp-join').onclick = async () => {
+      const code = cleanCode($('mp-code').value);
+      if (code.length !== 5) { status('Mã phòng có 5 ký tự, ví dụ K7QX2.'); return; }
+      busy(true); status('Đang vào phòng ' + code + '…');
+      const net = new Net(this);
+      this.attachNet(net);
+      try {
+        await net.join(code, myName(), this.cfg.frog);
+        this.mpPhase = 'lobby';
+        status('');
+        this.renderLobby();
+      } catch (e) {
+        status(e.message || 'Không vào được phòng.');
+        this.leaveMP(true);
+      }
+      busy(false);
+    };
+    $('mp-code').addEventListener('input', () => ($('mp-code').value = cleanCode($('mp-code').value)));
+    $('mp-frog').onchange = () => { this.cfg.frog = +$('mp-frog').value; if (this.net) this.net.setFrog(this.cfg.frog); };
+    $('mp-map').querySelectorAll('button').forEach((b) => (b.onclick = () => { if (this.net && this.net.isHost) { this.net.settings.map = +b.dataset.v; this.net.pushLobby(); } }));
+    $('mp-diff').querySelectorAll('button').forEach((b) => (b.onclick = () => { if (this.net && this.net.isHost) { this.net.settings.diff = b.dataset.v; this.net.pushLobby(); } }));
+    $('mp-ai').onchange = () => { if (this.net && this.net.isHost) { this.net.settings.ai = $('mp-ai').checked; this.net.pushLobby(); } };
+    $('mp-go').onclick = () => { if (this.net && this.net.isHost && this.mpPhase === 'lobby') this.net.startRace(); };
+    $('mp-leave').onclick = () => { this.leaveMP(); this.openMP(); };
+    $('mp-copy').onclick = async () => {
+      const url = this.inviteLink();
+      try { await navigator.clipboard.writeText(url); status('Đã sao chép link mời.'); }
+      catch (e) { status(url); }
+    };
+    $('mp-share').onclick = async () => {
+      const url = this.inviteLink();
+      if (navigator.share) { try { await navigator.share({ title: 'Đua Ếch Đầm Lầy', text: 'Vào đua ếch với mình, mã phòng ' + this.net.code, url }); } catch (e) {} }
+      else { try { await navigator.clipboard.writeText(url); status('Đã sao chép link mời.'); } catch (e) { status(url); } }
+    };
+    // mở thẳng bằng link mời
+    const code = cleanCode(new URLSearchParams(location.search).get('phong'));
+    if (code.length === 5) { $('mp-code').value = code; this.openMP(); status('Bạn được mời vào phòng ' + code + '. Nhập tên rồi bấm Vào phòng.'); }
+  }
+
+  inviteLink() {
+    const u = new URL(location.href);
+    u.search = '';
+    u.hash = '';
+    u.searchParams.set('phong', this.net.code);
+    const peer = new URLSearchParams(location.search).get('peer');
+    if (peer) u.searchParams.set('peer', peer);
+    return u.toString();
+  }
+
+  attachNet(net) {
+    this.net = net;
+    net.onLobby = () => this.renderLobby();
+    net.onStatus = (t) => { net.onStatusText = t; document.getElementById('mp-status').textContent = t; };
+  }
+
+  openMP() {
+    this.showOverlay('mp');
+    this.renderLobby();
+  }
+
+  renderLobby() {
+    const $ = (id) => document.getElementById(id);
+    const net = this.net, inLobby = !!(net && net.myId && this.mpPhase === 'lobby');
+    $('mp-start').style.display = inLobby ? 'none' : '';
+    $('mp-lobby').style.display = inLobby ? '' : 'none';
+    $('mp-back').style.display = inLobby ? 'none' : '';
+    if (!inLobby) return;
+    $('mp-codeview').textContent = net.code;
+    const S = net.settings;
+    $('mp-players').innerHTML = net.players.map((p, k) => `<li><i style="background:${(RIDERS[(k % 7) + 1] || RIDERS[1]).dot}"></i><b>${p.name}</b><span>${(FROGS[p.frog] || FROGS[0]).name}</span>${p.id === 'host' ? '<em>chủ phòng</em>' : ''}${p.id === net.myId ? '<em>bạn</em>' : ''}</li>`).join('');
+    const me = net.players.find((p) => p.id === net.myId);
+    if (me) $('mp-frog').value = me.frog;
+    $('mp-hostopts').style.display = net.isHost ? '' : 'none';
+    $('mp-go').style.display = net.isHost ? '' : 'none';
+    $('mp-map').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', +b.dataset.v === S.map));
+    $('mp-diff').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === S.diff));
+    $('mp-ai').checked = !!S.ai;
+    const dn = { de: 'Dễ', thuong: 'Thường', kho: 'Khó' }[S.diff];
+    $('mp-guestinfo').textContent = net.isHost
+      ? `${net.players.length}/8 người. Gửi mã hoặc link cho bạn bè, rồi bấm Bắt đầu đua khi đủ người.`
+      : `Đường đua ${(MAPS[S.map] || MAPS[0]).name} · ếch máy ${S.ai ? 'mức ' + dn : 'không có'}. Chờ chủ phòng bấm bắt đầu…`;
+  }
+
+  leaveMP(keepPanel) {
+    const net = this.net;
+    this.net = null;
+    this.mpRoster = null;
+    this.mpPhase = null;
+    if (net) net.close();
+    if (!keepPanel && this.phase !== 'menu') {
+      this.audio.stopMusic();
+      this.phase = 'menu';
+      this.racing = false;
+      document.body.classList.remove('racing');
+      this.newRace();
+      this.showOverlay('menu');
+    }
+  }
+
+  netStart(m) {
+    this.mpPhase = 'loading';
+    this.mpRoster = m.roster;
+    this.cfg.diff = m.diff;
+    const ld = document.getElementById('loading');
+    ld.querySelector('div').firstChild.textContent = 'Đang chuẩn bị ' + (MAPS[m.map] || MAPS[0]).name + ' ';
+    ld.classList.remove('hide');
+    this.showOverlay(null);
+    setTimeout(() => {
+      try {
+        if (m.map !== this.mapIdx) this.setMap(m.map);
+        else { this.newRace(); this.warmup(); }
+      } catch (e) { console.error(e); }
+      ld.querySelector('div').firstChild.textContent = 'Chờ mọi người vào vạch xuất phát ';
+      if (this.net) this.net.markReady();
+    }, 80);
+  }
+
+  netGo() {
+    document.getElementById('loading').classList.add('hide');
+    if (!this.net) return;
+    this.mpPhase = 'race';
+    this.startRace(false);
+  }
+
+  netSnap(a) {
+    const r = this.racers[a[0]];
+    if (!r || !r.remote || !this.mpRoster) return;
+    unpack(a, r, this);
+  }
+
+  netEvent(e) {
+    if (this.combat && this.mpRoster) this.combat.netEvent(e);
+  }
+
+  netLeft(id, pl) {
+    const r = this.racers.find((x) => x.owner === id);
+    if (r && this.mpPhase === 'race' && this.hud) this.hud.flash(`${r.name} đã rời phòng`, 'muted');
+    this.renderLobby();
+  }
+
+  netHostGone() {
+    const racing = this.mpPhase === 'race';
+    this.leaveMP();
+    this.openMP();
+    document.getElementById('mp-status').textContent = racing ? 'Chủ phòng đã rời nên trận đua kết thúc.' : 'Chủ phòng đã đóng phòng.';
+  }
+
+  netBackToLobby() {
+    this.audio.stopMusic();
+    this.phase = 'menu';
+    this.racing = false;
+    this.resultsShown = false;
+    document.body.classList.remove('racing');
+    this.mpPhase = 'lobby';
+    this.newRace();
+    this.openMP();
   }
 
   showOverlay(id) {
-    for (const o of ['menu', 'pause', 'results']) document.getElementById(o).classList.toggle('show', o === id);
+    for (const o of ['menu', 'pause', 'results', 'mp']) document.getElementById(o).classList.toggle('show', o === id);
+    const mp = !!(this.net && this.mpRoster);
+    document.getElementById('p-restart').style.display = mp ? 'none' : '';
+    document.getElementById('p-menu').textContent = mp ? 'Rời phòng' : 'Về menu';
+    document.querySelector('#pause h2').textContent = mp ? 'Đang đua cùng bạn bè' : 'Tạm dừng';
+    document.getElementById('p-resume').textContent = mp ? 'Đua tiếp' : 'Tiếp tục';
   }
 
   toMenu() {
+    if (this.net) this.leaveMP();
     this.audio.stopMusic();
     this.phase = 'menu';
     this.racing = false;
@@ -708,6 +935,14 @@ class Game {
   }
 
   togglePause(force) {
+    if (this.net && this.mpRoster) {
+      // chơi cùng bạn bè thì không dừng được trận, chỉ mở bảng để rời phòng
+      if (force === true) return;
+      const open = document.getElementById('pause').classList.contains('show');
+      if (open || force === false) this.showOverlay(this.resultsShown ? 'results' : null);
+      else if (this.phase === 'race' || this.phase === 'countdown') this.showOverlay('pause');
+      return;
+    }
     if (this.phase === 'race' || this.phase === 'countdown') {
       if (force === false) return;
       this.prevPhase = this.phase;
@@ -723,20 +958,38 @@ class Game {
 
   showResults(timeUp) {
     this.resultsShown = true;
-    const P = this.player;
+    this.timeUp = timeUp;
+    this.fillResults();
+    const again = document.getElementById('r-again'), menu = document.getElementById('r-menu');
+    if (this.net && this.mpRoster) {
+      again.textContent = this.net.isHost ? 'Về phòng chờ' : 'Chờ chủ phòng…';
+      again.disabled = !this.net.isHost;
+      again.style.opacity = this.net.isHost ? '' : '0.6';
+      menu.textContent = 'Rời phòng';
+    } else {
+      again.textContent = 'Đua lại';
+      again.disabled = false;
+      again.style.opacity = '';
+      menu.textContent = 'Về menu';
+    }
+    this.showOverlay('results');
+    this.phase = 'finished';
+  }
+
+  fillResults() {
+    const timeUp = this.timeUp;
+    const P = this.player, n = this.racers.length;
     const rows = this.order.map((r, k) => {
       let t;
       if (r.finished) t = fmtTime(r.finishTime);
       else t = '~' + fmtTime(this.raceTime + (CFG.laps * this.track.length - r.dist) / 24);
       return `<tr class="${r === P ? 'me' : ''}"><td>${k + 1}</td><td><i style="background:${r.rider.dot}"></i>${r.name}</td><td>${r.frog.name}</td><td>${t}</td><td>${this.stats.hits[r.idx] || 0}</td><td>${GP[k]}</td></tr>`;
     });
-    document.getElementById('r-title').textContent = timeUp ? 'Hết giờ!' : P.rank === 1 ? 'Bạn về nhất!' : `Bạn về hạng ${P.rank}/8`;
+    document.getElementById('r-title').textContent = timeUp ? 'Hết giờ!' : P.rank === 1 ? 'Bạn về nhất!' : `Bạn về hạng ${P.rank}/${n}`;
     document.getElementById('r-sub').textContent = timeUp
       ? 'Người về nhất đã về đích quá 30 giây, các tay đua còn lại xếp theo quãng đường.'
       : `Thời gian ${fmtTime(P.finishTime)} · ${GP[P.rank - 1]} điểm Grand Prix`;
     document.getElementById('r-table').innerHTML = `<tr><th>Hạng</th><th>Tay đua</th><th>Ếch</th><th>Thời gian</th><th>Kéo trúng</th><th>Điểm</th></tr>${rows.join('')}`;
-    this.showOverlay('results');
-    this.phase = 'finished';
   }
 }
 

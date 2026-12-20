@@ -48,6 +48,8 @@ export class Racer {
     // lưỡi
     this.tongue = { state: 'idle', t: 0, cd: 0, cdMax: 1, target: null, tipX: 0, tipY: 0, tipZ: 0, dirX: 0, dirZ: 1, len: 0, hit: false, magic: false };
     this.incoming = null; // lưỡi của ai đang bay tới mình
+    this.remote = false; // tay đua do máy khác điều khiển (chơi cùng bạn bè)
+    this.snaps = [];
     this.magicReady = false;
     // vật phẩm
     this.item = null; this.itemCount = 0; this.rollT = 0; this.rollItem = null;
@@ -186,6 +188,25 @@ export class Racer {
     this.charging = false;
     this.speed *= 0.6;
     this.game.audio.play('slip', this);
+  }
+
+  // Tay đua ở máy khác: chỉ nội suy vị trí từ các gói trạng thái nhận được, trễ khoảng 0,1 giây cho mượt
+  netStep(dt) {
+    this.savePrev();
+    const S = this.snaps;
+    if (!S.length) return;
+    const T = performance.now() - 110;
+    let a = S[0], b = S[S.length - 1];
+    if (T >= b.t) { a = b; }
+    else if (T <= a.t) { b = a; }
+    else for (let k = 0; k < S.length - 1; k++) if (S[k].t <= T && S[k + 1].t >= T) { a = S[k]; b = S[k + 1]; break; }
+    const f = b.t > a.t ? (T - a.t) / (b.t - a.t) : 1;
+    this.x = lerp(a.x, b.x, f); this.y = lerp(a.y, b.y, f); this.z = lerp(a.z, b.z, f);
+    let dy = b.yaw - a.yaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    this.yaw = a.yaw + dy * f;
+    if (this.tongue.cd > 0) this.tongue.cd = Math.max(0, this.tongue.cd - dt);
   }
 
   // ---------- Một bước mô phỏng ----------

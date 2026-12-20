@@ -1,10 +1,15 @@
 {
   "name": "dua-ech-dam-lay",
-  "version": "0.1.0",
+  "version": "0.7.0",
   "private": true,
   "scripts": {
     "build": "esbuild src/main.js --bundle --format=iife --minify --target=es2020 --outfile=dist/game.js && cp index.html dist/"
   },
-  "dependencies": { "three": "^0.160.0" },
-  "devDependencies": { "esbuild": "^0.24.0" }
+  "dependencies": {
+    "three": "^0.160.0",
+    "peerjs": "1.5.5"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
 }

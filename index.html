@@ -131,10 +131,34 @@ body.racing #hud{display:block}
 #menu .right td{padding:3px 0;vertical-align:top}
 #menu .right td:first-child{white-space:nowrap;padding-right:10px;color:var(--yellow);font-weight:700}
 .note{font-size:12px;opacity:.7}
+.mpcard{width:min(460px,94vw);max-height:92vh;overflow:auto;align-items:stretch}
+.mpcard h2{text-align:center}
+.mpcard h3{margin:6px 0 4px}
+#mp-start,#mp-lobby{display:flex;flex-direction:column;gap:10px}
+.mplabel{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;opacity:.95}
+.mpcard input,.mpcard select{all:unset;background:rgba(8,26,28,.9);border:2px solid var(--border);border-radius:10px;padding:9px 12px;font-size:16px;color:var(--cream)}
+.mpcard select{appearance:auto}
+.mpcard input{user-select:text;-webkit-user-select:text}
+.mpcard input:focus{border-color:var(--yellow)}
+#mp-code{flex:1;letter-spacing:4px;text-transform:uppercase;font-weight:700;text-align:center;min-width:0}
+.mprow{display:flex;gap:8px;flex-wrap:wrap}
+.mprow .btn{flex:1}
+.mpor{text-align:center;font-size:13px;opacity:.7}
+.mpcode{text-align:center;font-size:14px}
+.mpcode b{display:block;font-family:"Baloo 2";font-size:44px;letter-spacing:8px;color:var(--yellow);line-height:1.1}
+#mp-players{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#mp-players li{display:flex;align-items:center;gap:8px;background:rgba(8,26,28,.6);border-radius:10px;padding:6px 10px;font-size:14px}
+#mp-players li i{width:12px;height:12px;border-radius:50%}
+#mp-players li span{opacity:.7;font-size:12px;flex:1}
+#mp-players li em{font-style:normal;font-size:11px;background:var(--border);border-radius:8px;padding:1px 7px}
+.mpcheck{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:6px}
+.mpcheck input{width:18px;height:18px;padding:0;appearance:auto;all:revert}
+.mpstatus{text-align:center;min-height:16px;opacity:.9;color:var(--yellow);word-break:break-all}
+.btn:disabled{opacity:.5;cursor:default}
 #menu .maprow{gap:18px;align-items:flex-start}
 #map-desc{margin-top:6px}
 #menu .playrow{position:sticky;bottom:0;z-index:2;padding:12px 0 2px;background:linear-gradient(rgba(15,42,46,0),rgba(15,42,46,.97) 30%)}
-#pause,#results{align-items:center;justify-content:center;background:rgba(10,24,26,.6);backdrop-filter:blur(3px)}
+#pause,#results,#mp{align-items:center;justify-content:center;background:rgba(10,24,26,.6);backdrop-filter:blur(3px)}
 .card{background:rgba(15,42,46,.96);border:2px solid var(--border);border-radius:18px;padding:22px 26px;min-width:360px;display:flex;flex-direction:column;gap:12px;align-items:center}
 .card h2{font-family:"Baloo 2";font-weight:800;font-size:44px;margin:0;color:var(--yellow);line-height:1}
 #r-table{border-collapse:collapse;font-size:14px;min-width:560px}
@@ -238,7 +262,7 @@ body.touch .desk-only{display:none}
   <div class="left">
     <div>
       <h1>Đua Ếch Đầm Lầy</h1>
-      <div class="sub">Bản chơi thử 0.6 · Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
+      <div class="sub">Bản chơi thử 0.7 · Đầm Sen Bình Minh · 3 vòng · 8 tay đua</div>
     </div>
     <div class="row maprow"><div><h3>Đường đua</h3><div class="seg" id="map"></div><div class="note" id="map-desc"></div></div><div><h3>Độ khó</h3><div class="seg" id="diff"><button data-v="de">Dễ</button><button data-v="thuong">Thường</button><button data-v="kho">Khó</button></div></div></div>
     <h3>Chọn ếch</h3>
@@ -246,7 +270,7 @@ body.touch .desk-only{display:none}
     <div class="row">
       <div><h3>Đồ họa</h3><div class="seg" id="qual"><button data-v="auto">Tự động</button><button data-v="low">Thấp</button><button data-v="medium">Vừa</button><button data-v="high">Cao</button></div></div>
     </div>
-    <div class="row playrow"><button class="btn primary" id="play">Chơi ngay</button><button class="btn" id="mute">Tắt tiếng <span class="desk-only">(M)</span></button><button class="btn fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div>
+    <div class="row playrow"><button class="btn primary" id="play">Chơi ngay</button><button class="btn" id="mp-open">Chơi cùng bạn bè</button><button class="btn" id="mute">Tắt tiếng <span class="desk-only">(M)</span></button><button class="btn fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div>
     <div class="note desk-only">Chơi bằng bàn phím và chuột. Bấm vào khung game trước để nhận phím. Trên điện thoại sẽ có nút cảm ứng.</div>
     <div class="touchnote touch-only"><b>Điều khiển cảm ứng:</b> ếch tự chạy · chạm và kéo ngang nửa bên trái để lái, kéo xuống để phanh · <b>Nhảy</b> giữ để nhảy cao · <b>Lưỡi</b> kéo đối thủ · <b>Trượt bụng</b> giữ khi vào cua · chạm ô vật phẩm góc trên để dùng. Xoay ngang máy để nhìn rộng hơn.</div>
   </div>
@@ -267,6 +291,33 @@ body.touch .desk-only{display:none}
 <div id="pause" class="overlay"><div class="card"><h2>Tạm dừng</h2><div class="row"><button class="btn primary" id="p-resume">Tiếp tục</button><button class="btn" id="p-restart">Đua lại</button><button class="btn" id="p-menu">Về menu</button></div><div class="row" style="margin-top:10px"><button class="btn fps-btn">Hiện FPS <span class="desk-only">(F)</span></button></div></div></div>
 
 <div id="results" class="overlay"><div class="card"><h2 id="r-title">Về đích!</h2><div id="r-sub" class="sub"></div><table id="r-table"></table><div class="row"><button class="btn primary" id="r-again">Đua lại</button><button class="btn" id="r-menu">Về menu</button></div></div></div>
+
+<div id="mp" class="overlay"><div class="card mpcard">
+  <h2>Chơi cùng bạn bè</h2>
+  <div id="mp-start">
+    <label class="mplabel">Tên của bạn <input id="mp-name" maxlength="14" autocomplete="off"></label>
+    <button class="btn primary" id="mp-create">Tạo phòng</button>
+    <div class="mpor">hoặc vào phòng của bạn bè</div>
+    <div class="mprow"><input id="mp-code" maxlength="5" placeholder="Mã phòng" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" id="mp-join">Vào phòng</button></div>
+    <div class="note">Tối đa 8 người một phòng. Các máy nối thẳng với nhau qua mạng, không cần tài khoản.</div>
+  </div>
+  <div id="mp-lobby">
+    <div class="mpcode">Mã phòng <b id="mp-codeview"></b></div>
+    <div class="mprow"><button class="btn" id="mp-copy">Sao chép link mời</button><button class="btn" id="mp-share">Chia sẻ</button></div>
+    <h3>Người trong phòng</h3>
+    <ul id="mp-players"></ul>
+    <label class="mplabel">Ếch của bạn <select id="mp-frog"></select></label>
+    <div id="mp-hostopts">
+      <h3>Đường đua</h3><div class="seg" id="mp-map"></div>
+      <h3>Độ khó ếch máy</h3><div class="seg" id="mp-diff"><button data-v="de">Dễ</button><button data-v="thuong">Thường</button><button data-v="kho">Khó</button></div>
+      <label class="mpcheck"><input type="checkbox" id="mp-ai"> Thêm ếch máy cho đủ 8 tay đua</label>
+    </div>
+    <div id="mp-guestinfo" class="note"></div>
+    <div class="mprow"><button class="btn primary" id="mp-go">Bắt đầu đua</button><button class="btn" id="mp-leave">Rời phòng</button></div>
+  </div>
+  <div id="mp-status" class="note mpstatus"></div>
+  <button class="btn" id="mp-back">Quay lại</button>
+</div></div>
 
 <script src="game.js"></script>
 </body>
