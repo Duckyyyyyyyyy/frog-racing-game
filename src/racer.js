@@ -70,7 +70,7 @@ export class Racer {
     this.riderVis = rider;
     frog.seat.add(rider.group);
     rider.group.position.set(0, 0.2, -0.05);
-    rider.group.scale.setScalar(1.12);
+    rider.group.scale.setScalar(1.1);
     // lưỡi
     const tmat = toonMat({ color: 0xff7d9c, emissive: 0x3a0a14, emissiveIntensity: 1, rim: 0.4 });
     const tg = new THREE.CylinderGeometry(0.11, 0.11, 1, 10, 1, true);
@@ -88,7 +88,7 @@ export class Racer {
     // gộp các mảnh tĩnh cùng chất liệu của ếch và người cưỡi
     const keep = collectRefs(frog, collectRefs(rider));
     // viền đậm kiểu hoạt hình, màu sẫm theo màu da ếch
-    const olMat = outlineMat(new THREE.Color(this.frog.skin).multiplyScalar(0.22).getHex());
+    const olMat = outlineMat(0x3a2238, 1.6);
     addOutlines(this.root, olMat, keep);
     this.merged = mergeSiblings(this.root, keep);
     this.outlines = [];

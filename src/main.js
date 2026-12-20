@@ -216,7 +216,7 @@ class Game {
     const m = MAPS[this.mapIdx];
     document.querySelectorAll('#map button').forEach((x) => x.classList.toggle('sel', +x.dataset.v === this.mapIdx));
     const sub = document.querySelector('#menu .sub');
-    if (sub) sub.textContent = `Bản chơi thử 0.8 · ${m.name} · 3 vòng · 8 tay đua`;
+    if (sub) sub.textContent = `Bản chơi thử 0.9 · ${m.name} · 3 vòng · 8 tay đua`;
     const d = document.getElementById('map-desc');
     if (d) d.textContent = m.desc;
   }

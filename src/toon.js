@@ -14,9 +14,21 @@ function gradientMap() {
   return grad;
 }
 
+// Hai bậc sáng phẳng cho nhân vật chibi (tô kiểu cel)
+let grad2;
+function celMap() {
+  if (grad2) return grad2;
+  const data = new Uint8Array([196, 196, 196, 255, 255, 255, 255, 255]);
+  grad2 = new THREE.DataTexture(data, 2, 1, THREE.RGBAFormat);
+  grad2.minFilter = grad2.magFilter = THREE.NearestFilter;
+  grad2.generateMipmaps = false;
+  grad2.needsUpdate = true;
+  return grad2;
+}
+
 // Vật liệu toon có viền sáng mép (rim) và ánh sáng nền theo màu (fill).
-export function toonMat({ color = 0xffffff, map = null, emissive = 0x000000, emissiveIntensity = 1, rim = 0.32, rimColor = 0xfff4dc, fill = 0.26, side = THREE.FrontSide, ...extra } = {}) {
-  const m = new THREE.MeshToonMaterial({ color, map, gradientMap: gradientMap(), emissive, emissiveIntensity, side, ...extra });
+export function toonMat({ color = 0xffffff, map = null, emissive = 0x000000, emissiveIntensity = 1, rim = 0.32, rimColor = 0xfff4dc, fill = 0.26, side = THREE.FrontSide, cel = false, ...extra } = {}) {
+  const m = new THREE.MeshToonMaterial({ color, map, gradientMap: cel ? celMap() : gradientMap(), emissive, emissiveIntensity, side, ...extra });
   m.userData.rim = { value: rim };
   m.userData.fill = { value: fill };
   m.userData.rimColor = { value: new THREE.Color(rimColor) };
@@ -41,7 +53,7 @@ export function toonMat({ color = 0xffffff, map = null, emissive = 0x000000, emi
 
 // Đường viền: vẽ mặt sau của chính mảnh đó, đẩy ra theo pháp tuyến trong không gian camera.
 // Độ dày tính theo mét và dày dần theo khoảng cách để nhân vật ở xa vẫn có viền.
-export function outlineMat(color = 0x2a1c14) {
+export function outlineMat(color = 0x2a1c14, width = 1) {
   const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace(
@@ -51,11 +63,11 @@ export function outlineMat(color = 0x2a1c14) {
         '#ifdef USE_INSTANCING\n olP = instanceMatrix * olP;\n olN = mat3( instanceMatrix ) * olN;\n#endif\n' +
         'vec4 mvPosition = modelViewMatrix * olP;\n' +
         'olN = normalize( normalMatrix * olN );\n' +
-        'mvPosition.xyz += olN * min( 0.026 + 0.0032 * -mvPosition.z, 0.2 );\n' +
+        'mvPosition.xyz += olN * min( 0.026 + 0.0032 * -mvPosition.z, 0.2 ) * ' + width.toFixed(2) + ';\n' +
         'gl_Position = projectionMatrix * mvPosition;'
     );
   };
-  m.customProgramCacheKey = () => 'toon-outline';
+  m.customProgramCacheKey = () => 'toon-outline' + width;
   m.userData.noOutline = true;
   return m;
 }

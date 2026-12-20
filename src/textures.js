@@ -473,3 +473,95 @@ export function toonWaterTexture(base, deep, seed = 41) {
   t.anisotropy = 4;
   return t;
 }
+
+// ---------- Nét vẽ mặt nhân vật chibi (vẽ phẳng lên đầu thay cho khối 3D) ----------
+const INK = '#3a2238';
+// Mắt ếch kiểu anime: tròng to, đồng tử, hai đốm sáng, viền mi trên đậm
+export function chibiEyeTexture(iris = '#6a4a2a') {
+  const [c, g] = canvas(128, 128);
+  const cx = 64, cy = 68;
+  g.fillStyle = INK;
+  g.beginPath(); g.ellipse(cx, cy, 44, 52, 0, 0, Math.PI * 2); g.fill();
+  const grd = g.createLinearGradient(0, cy - 40, 0, cy + 46);
+  grd.addColorStop(0, shade(iris, -55));
+  grd.addColorStop(0.55, iris);
+  grd.addColorStop(1, shade(iris, 60));
+  g.fillStyle = grd;
+  g.beginPath(); g.ellipse(cx, cy + 4, 36, 43, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = INK;
+  g.beginPath(); g.ellipse(cx, cy + 6, 19, 25, 0, 0, Math.PI * 2); g.fill();
+  // ánh phản chiếu dưới đáy mắt
+  g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 5; g.lineCap = 'round';
+  g.beginPath(); g.ellipse(cx, cy + 8, 26, 30, 0, 0.35 * Math.PI, 0.65 * Math.PI); g.stroke();
+  g.fillStyle = '#ffffff';
+  g.beginPath(); g.ellipse(cx - 15, cy - 18, 13, 15, -0.3, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(cx + 16, cy + 22, 6, 0, Math.PI * 2); g.fill();
+  // mi trên
+  g.strokeStyle = INK; g.lineWidth = 9;
+  g.beginPath(); g.ellipse(cx, cy + 2, 46, 54, 0, 1.12 * Math.PI, 1.88 * Math.PI); g.stroke();
+  const t = tex(c, 1);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+// Miệng cười "ω", mũi chấm, má hồng cho ếch
+export function chibiFrogFaceTexture() {
+  const [c, g] = canvas(256, 128);
+  g.lineCap = g.lineJoin = 'round';
+  // má hồng
+  for (const x of [34, 222]) {
+    g.fillStyle = 'rgba(255,128,160,.75)';
+    g.beginPath(); g.ellipse(x, 40, 26, 15, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3;
+    for (const dx of [-10, 0, 10]) { g.beginPath(); g.moveTo(x + dx - 3, 46); g.lineTo(x + dx + 3, 34); g.stroke(); }
+  }
+  // mũi
+  g.fillStyle = INK;
+  for (const x of [118, 138]) { g.beginPath(); g.ellipse(x, 10, 3.2, 2.4, 0, 0, Math.PI * 2); g.fill(); }
+  // miệng ω
+  g.strokeStyle = INK; g.lineWidth = 6;
+  g.beginPath();
+  g.arc(110, 26, 18, 0.1 * Math.PI, 0.95 * Math.PI);
+  g.moveTo(164, 29);
+  g.arc(146, 26, 18, 0.05 * Math.PI, 0.9 * Math.PI);
+  g.stroke();
+  const t = tex(c, 1);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+// Mặt người cưỡi: hai mắt to long lanh, má hồng, miệng nhỏ
+export function chibiRiderFaceTexture(iris = '#5a3a2a') {
+  const [c, g] = canvas(256, 160);
+  g.lineCap = g.lineJoin = 'round';
+  for (const s of [-1, 1]) {
+    const cx = 128 + s * 44, cy = 70;
+    g.fillStyle = INK;
+    g.beginPath(); g.ellipse(cx, cy, 21, 28, 0, 0, Math.PI * 2); g.fill();
+    const grd = g.createLinearGradient(0, cy - 24, 0, cy + 26);
+    grd.addColorStop(0, INK);
+    grd.addColorStop(0.5, iris);
+    grd.addColorStop(1, shade(iris, 70));
+    g.fillStyle = grd;
+    g.beginPath(); g.ellipse(cx, cy + 4, 16, 21, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.ellipse(cx - 7, cy - 9, 7.5, 9, -0.3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(cx + 8, cy + 12, 3.4, 0, Math.PI * 2); g.fill();
+    // lông mi nhỏ ở đuôi mắt
+    g.strokeStyle = INK; g.lineWidth = 5;
+    g.beginPath(); g.ellipse(cx, cy + 1, 22, 29, 0, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke();
+    g.beginPath(); g.moveTo(cx + s * 19, cy - 16); g.lineTo(cx + s * 28, cy - 22); g.stroke();
+    // má hồng
+    g.fillStyle = 'rgba(255,120,150,.6)';
+    g.beginPath(); g.ellipse(128 + s * 80, 108, 19, 11, 0, 0, Math.PI * 2); g.fill();
+  }
+  // miệng cười nhỏ
+  g.strokeStyle = INK; g.lineWidth = 4.5;
+  g.beginPath(); g.arc(128, 108, 9, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+  const t = tex(c, 1);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 4;
+  return t;
+}
