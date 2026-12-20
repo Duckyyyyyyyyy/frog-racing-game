@@ -506,7 +506,7 @@ export function chibiEyeTexture(iris = '#6a4a2a') {
 }
 
 // Miệng cười "ω", mũi chấm, má hồng cho ếch
-export function chibiFrogFaceTexture() {
+export function chibiFrogFaceTexture(style = 'omega') {
   const [c, g] = canvas(256, 128);
   g.lineCap = g.lineJoin = 'round';
   // má hồng
@@ -519,13 +519,26 @@ export function chibiFrogFaceTexture() {
   // mũi
   g.fillStyle = INK;
   for (const x of [118, 138]) { g.beginPath(); g.ellipse(x, 10, 3.2, 2.4, 0, 0, Math.PI * 2); g.fill(); }
-  // miệng ω
-  g.strokeStyle = INK; g.lineWidth = 6;
-  g.beginPath();
-  g.arc(110, 26, 18, 0.1 * Math.PI, 0.95 * Math.PI);
-  g.moveTo(164, 29);
-  g.arc(146, 26, 18, 0.05 * Math.PI, 0.9 * Math.PI);
-  g.stroke();
+  if (style === 'grin') {
+    // miệng cười rộng kiểu ếch hoạt hình, hé mở có lưỡi hồng ở giữa
+    g.strokeStyle = INK; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(52, 20); g.quadraticCurveTo(128, 62, 204, 20); g.stroke();
+    g.fillStyle = INK;
+    g.beginPath(); g.moveTo(104, 32); g.quadraticCurveTo(128, 78, 152, 32); g.quadraticCurveTo(128, 44, 104, 32); g.fill();
+    g.fillStyle = '#ff7f9e';
+    g.beginPath(); g.ellipse(128, 52, 13, 8, 0, 0, Math.PI * 2); g.fill();
+    // khóe miệng
+    g.lineWidth = 5;
+    for (const [x, d] of [[52, 1], [204, -1]]) { g.beginPath(); g.moveTo(x - d * 6, 14); g.lineTo(x + d * 2, 22); g.stroke(); }
+  } else {
+    // miệng ω
+    g.strokeStyle = INK; g.lineWidth = 6;
+    g.beginPath();
+    g.arc(110, 26, 18, 0.1 * Math.PI, 0.95 * Math.PI);
+    g.moveTo(164, 29);
+    g.arc(146, 26, 18, 0.05 * Math.PI, 0.9 * Math.PI);
+    g.stroke();
+  }
   const t = tex(c, 1);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.anisotropy = 4;
@@ -560,6 +573,28 @@ export function chibiRiderFaceTexture(iris = '#5a3a2a') {
   // miệng cười nhỏ
   g.strokeStyle = INK; g.lineWidth = 4.5;
   g.beginPath(); g.arc(128, 108, 9, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+  const t = tex(c, 1);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+// Mặt kawaii đơn giản: hai mắt chấm đen cách xa, má hồng tròn, miệng cười tí xíu
+export function kawaiiFaceTexture() {
+  const [c, g] = canvas(256, 160);
+  g.lineCap = g.lineJoin = 'round';
+  for (const s of [-1, 1]) {
+    const cx = 128 + s * 50, cy = 74;
+    g.fillStyle = INK;
+    g.beginPath(); g.ellipse(cx, cy, 12, 15, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(cx - 4, cy - 6, 4.2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,135,165,.75)';
+    g.beginPath(); g.ellipse(128 + s * 82, 100, 19, 11, 0, 0, Math.PI * 2); g.fill();
+  }
+  g.strokeStyle = INK; g.lineWidth = 4.5;
+  g.beginPath(); g.arc(120, 92, 8, 0.05 * Math.PI, 0.95 * Math.PI); g.stroke();
+  g.beginPath(); g.arc(136, 92, 8, 0.05 * Math.PI, 0.95 * Math.PI); g.stroke();
   const t = tex(c, 1);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   t.anisotropy = 4;

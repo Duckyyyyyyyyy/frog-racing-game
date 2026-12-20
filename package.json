@@ -1,6 +1,6 @@
 {
   "name": "dua-ech-dam-lay",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "build": "esbuild src/main.js --bundle --format=iife --minify --target=es2020 --outfile=dist/game.js && cp index.html dist/"

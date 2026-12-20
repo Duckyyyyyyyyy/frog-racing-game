@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { shade, glowTexture, toonSkinTexture, chibiEyeTexture, chibiFrogFaceTexture, chibiRiderFaceTexture } from './textures.js';
+import { shade, glowTexture, toonSkinTexture, chibiEyeTexture, chibiFrogFaceTexture, kawaiiFaceTexture } from './textures.js';
 import { toonMat, outlineMat, addOutlines, toonify } from './toon.js';
 
 const sphere = new THREE.SphereGeometry(1, 26, 18);
@@ -40,7 +40,15 @@ function decal(tex, phiW, th0, th1, r = 1.012) {
 }
 const cel = (o) => toonMat({ fill: 0.32, ...o, rim: 0, cel: true });
 
+// Các phương án tỉ lệ: hs đầu, bs thân, ls chân; C (đầu nhỏ, dáng ếch hoạt hình) là mặc định Ducky chọn
+export const FROG_STYLES = {
+  A: { hs: 1.12, hy: 1.36, hz: 0.66, bs: 1.12, by: 0.92, ls: 1.0, as: 0.95, sy: 1.72, sz: -0.66, face: 'grin' },
+  B: { hs: 1.24, hy: 1.42, hz: 0.62, bs: 1.02, by: 0.9, ls: 0.92, as: 0.9, sy: 1.68, sz: -0.7, face: 'grin' },
+  C: { hs: 1.0, hy: 1.3, hz: 0.72, bs: 1.2, by: 0.94, ls: 1.08, as: 1.0, sy: 1.78, sz: -0.62, face: 'grin', wide: 1.1 },
+  chibi: { hs: 1.38, hy: 1.45, hz: 0.56, bs: 1.0, by: 0.86, ls: 0.82, as: 0.85, sy: 1.6, sz: -0.74, face: 'omega' },
+};
 export function makeFrog(f, seed = 1, accent = '#f5c451') {
+  const P = FROG_STYLES[(typeof window !== 'undefined' && window.__frogStyle) || 'C'];
   const g = new THREE.Group();
   const rig = new THREE.Group(); // phần nhún nhảy
   g.add(rig);
@@ -57,18 +65,19 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
   const foot = cel({ color: f.webbed ? '#f29a46' : HOOF[f.animal] || shade(f.skin, 26) });
 
   // thân nhỏ tròn như viên bánh
-  const body = mesh(sphere, skin, 0, 0.86, -0.36, 0.84 * bulk * slim, 0.74 * bulk, 0.9 * bulk);
+  const body = mesh(sphere, skin, 0, P.by, -0.36, 0.84 * bulk * slim * P.bs, 0.74 * bulk * P.bs, 0.9 * bulk * P.bs);
   rig.add(body);
-  rig.add(mesh(sphere, belly, 0, 0.66, -0.05, 0.7 * bulk * slim, 0.48 * bulk, 0.76 * bulk));
+  rig.add(mesh(sphere, belly, 0, P.by - 0.2 * P.bs, -0.05, 0.7 * bulk * slim * P.bs, 0.48 * bulk * P.bs, 0.76 * bulk * P.bs));
   // đầu tròn rất to (tọa độ bên trong đầu giữ như cũ, cả nhóm phóng to)
   const head = new THREE.Group();
-  head.position.set(0, 1.45, 0.56 * bulk);
+  head.position.set(0, P.hy, P.hz * bulk);
   rig.add(head);
   const headMesh = mesh(sphere, ['zebra', 'tiger', 'giraffe'].includes(f.animal) ? skin : plainSkin, 0, 0, 0, 1.04 * slim, 0.76, 0.9);
   head.add(headMesh);
   // mặt vẽ: miệng ω, mũi, má hồng
-  frogFaceTex = frogFaceTex || chibiFrogFaceTexture();
-  const face = decal(frogFaceTex, 1.95, Math.PI * 0.5, Math.PI * 0.84);
+  frogFaceTex = frogFaceTex || {};
+  frogFaceTex[P.face] = frogFaceTex[P.face] || chibiFrogFaceTexture(P.face);
+  const face = decal(frogFaceTex[P.face], 2.1, Math.PI * 0.5, Math.PI * 0.84);
   face.scale.copy(headMesh.scale);
   head.add(face);
   const jaw = mesh(sphere, belly, 0, -0.24, 0.06, 0.9 * slim, 0.34, 0.74);
@@ -103,8 +112,8 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
   const legs = [];
   for (const s of [-1, 1]) {
     const hip = new THREE.Group();
-    hip.position.set(s * 0.68 * bulk * slim, 0.56, -0.66 * bulk);
-    hip.scale.setScalar(0.82);
+    hip.position.set(s * 0.68 * bulk * slim * P.bs, 0.56, -0.66 * bulk * P.bs);
+    hip.scale.setScalar(0.82 * P.ls);
     rig.add(hip);
     hip.add(mesh(sphere, skin, 0, 0, 0, 0.46, 0.44, 0.7));
     const knee = new THREE.Group();
@@ -119,8 +128,8 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
   const arms = [];
   for (const s of [-1, 1]) {
     const sh = new THREE.Group();
-    sh.position.set(s * 0.56 * bulk * slim, 0.62, 0.38 * bulk);
-    sh.scale.setScalar(0.85);
+    sh.position.set(s * 0.56 * bulk * slim * P.bs, 0.62, 0.4 * bulk * P.bs);
+    sh.scale.setScalar(0.85 * P.as);
     rig.add(sh);
     sh.add(mesh(sphereLo, plainSkin, 0, -0.2, 0.05, 0.17, 0.34, 0.17));
     sh.add(mesh(sphereLo, foot, s * 0.05, -0.54, 0.16, 0.24, 0.07, 0.28));
@@ -129,7 +138,7 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
   }
   // yên bo tròn màu tươi, có cờ nhỏ phía sau
   const seat = new THREE.Group();
-  seat.position.set(0, 1.6 * bulk, -0.74);
+  seat.position.set(0, P.sy * bulk, P.sz);
   rig.add(seat);
   const leather = cel({ color: 0x9a5a2e });
   const pad = cel({ color: accent });
@@ -155,7 +164,8 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
   const flag = null;
   const strap = new THREE.Mesh(new THREE.TorusGeometry(0.86 * bulk, 0.045, 6, 36), leather);
   strap.rotation.y = Math.PI / 2;
-  strap.position.set(0, 0.86, -0.6);
+  strap.position.set(0, P.by, -0.6);
+  strap.scale.multiplyScalar(P.bs);
   strap.scale.set(1, 0.8, 1.0);
   rig.add(strap);
   // má phồng khi đớp mồi
@@ -181,12 +191,12 @@ export function makeFrog(f, seed = 1, accent = '#f5c451') {
 
   const extra = animalParts(f, rig, head, { bulk, slim, skin, plainSkin, belly, foot, dark });
   // tỉ lệ chibi: đầu rất to so với thân
-  head.scale.setScalar(1.38);
+  head.scale.setScalar(P.hs);
   // nhân vật tô phẳng: không tự đổ bóng lên mình để khỏi loang lổ
   g.traverse((o) => { if (o.isMesh) o.receiveShadow = false; });
 
   g.traverse((o) => { if (o.isMesh) o.frustumCulled = true; });
-  return { group: g, rig, body, head, jaw, mouth, eyes, legs, arms, seat, flag, cheeks, bellyGlow, shield, ...extra, mouthLocal: new THREE.Vector3(0, 1.2, 1.9 * bulk) };
+  return { group: g, rig, body, head, jaw, mouth, eyes, legs, arms, seat, flag, cheeks, bellyGlow, shield, ...extra, mouthLocal: new THREE.Vector3(0, P.hy - 0.25, (P.hz + 0.95 * P.hs) * bulk) };
 }
 
 // Que tròn nối hai điểm (sừng, nhánh gạc, đuôi)
@@ -351,115 +361,133 @@ function animalParts(f, rig, head, k) {
   return out;
 }
 
-// Người cưỡi chibi: đầu rất to, mặt vẽ, người tí hon
-const riderFaceCache = new Map();
+// Người cưỡi kawaii: đầu tròn bầu, mắt chấm, má hồng, mũ len pastel có món trang trí riêng
+let kawaiiFace;
+const pastel = (hex, k = 0.38) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString();
+const TOPPERS = ['sprout', 'flower', 'star', 'cherry', 'pompom', 'heart', 'leaf', 'cloud'];
+function topper(kind, mat2) {
+  const t = new THREE.Group();
+  const add = (geo, m, x, y, z, sx, sy, sz, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy ?? sx, sz ?? sx); o.rotation.z = rz; o.castShadow = true; t.add(o); return o; };
+  const green = cel({ color: '#7fd46a' }), pink = cel({ color: '#ff9ec2' }), yellow = cel({ color: '#ffd84d' }), red = cel({ color: '#ff6f7f' }), white = cel({ color: '#ffffff' }), stem = cel({ color: '#8a5a3a' });
+  if (kind === 'sprout' || kind === 'leaf') {
+    add(stickGeo, green, 0, 0.1, 0, 0.03, 0.22, 0.03);
+    add(sphereLo, green, -0.1, 0.24, 0, 0.13, 0.06, 0.08, 0.6);
+    if (kind === 'sprout') add(sphereLo, green, 0.1, 0.26, 0, 0.13, 0.06, 0.08, -0.6);
+  } else if (kind === 'flower') {
+    for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; add(sphereLo, pink, Math.cos(a) * 0.11, 0.1, Math.sin(a) * 0.11, 0.08, 0.05, 0.08); }
+    add(sphereLo, yellow, 0, 0.12, 0, 0.07, 0.05, 0.07);
+  } else if (kind === 'star') {
+    const sh = new THREE.Shape();
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2 + Math.PI / 2, r = k % 2 ? 0.07 : 0.16; k ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2 });
+    g.translate(0, 0, -0.03);
+    add(g, yellow, 0, 0.18, 0, 1, 1, 1);
+  } else if (kind === 'cherry') {
+    add(stickGeo, stem, -0.05, 0.16, 0, 0.015, 0.2, 0.015, 0.35);
+    add(stickGeo, stem, 0.05, 0.16, 0, 0.015, 0.2, 0.015, -0.35);
+    add(sphereLo, red, -0.1, 0.06, 0, 0.08);
+    add(sphereLo, red, 0.1, 0.06, 0, 0.08);
+  } else if (kind === 'pompom') {
+    add(sphereLo, mat2, 0, 0.1, 0, 0.14);
+  } else if (kind === 'heart') {
+    add(sphereLo, red, -0.06, 0.18, 0, 0.08, 0.08, 0.06);
+    add(sphereLo, red, 0.06, 0.18, 0, 0.08, 0.08, 0.06);
+    add(new THREE.ConeGeometry(0.11, 0.15, 12), red, 0, 0.08, 0, 1, 1, 0.55).rotation.z = Math.PI;
+  } else if (kind === 'cloud') {
+    add(sphereLo, white, 0, 0.14, 0, 0.11);
+    add(sphereLo, white, -0.11, 0.1, 0, 0.08);
+    add(sphereLo, white, 0.11, 0.1, 0, 0.08);
+  }
+  return t;
+}
 export function makeRider(r) {
   const g = new THREE.Group();
-  const shirt = cel({ color: r.shirt });
-  const pants = cel({ color: 0x4a5a86 });
-  const skin = cel({ color: r.skin });
-  const helm = cel({ color: r.helmet });
+  const shirt = cel({ color: pastel(r.shirt, 0.3) });
+  const pants = cel({ color: pastel('#6a7ab8', 0.35) });
+  const skin = cel({ color: pastel(r.skin, 0.25), fill: 0.6 });
+  const hatCol = pastel(r.helmet === '#2a2a2a' ? '#8a7ac8' : r.helmet, 0.35);
+  const hatM = cel({ color: hatCol });
+  const hatTrim = cel({ color: pastel(hatCol, 0.5) });
   const white = cel({ color: 0xffffff });
-  const boot = cel({ color: 0x6a4430 });
-  const hairM = cel({ color: r.hair || '#4a2e24' });
-  const cap = (rad, len) => new THREE.CapsuleGeometry(rad, len, 5, 12);
-  // thân nhỏ xíu
-  const torso = new THREE.Mesh(cap(0.22, 0.14), shirt);
-  torso.position.set(0, 0.4, 0.02);
+  const shoe = cel({ color: pastel(r.shirt, 0.15) });
+  // thân tròn như hạt đậu
+  const torso = new THREE.Mesh(sphere, shirt);
+  torso.scale.set(0.27, 0.27, 0.25);
+  torso.position.set(0, 0.36, 0.02);
   torso.castShadow = true;
   g.add(torso);
-  const hips = new THREE.Mesh(cap(0.2, 0.04), pants);
-  hips.position.set(0, 0.2, -0.02);
-  hips.castShadow = true;
-  g.add(hips);
-  // đầu to gấp đôi thân
+  // đầu tròn bầu, rộng hơn cao
   const headG = new THREE.Group();
-  headG.position.set(0, 0.98, 0.05);
+  headG.position.set(0, 0.9, 0.05);
   g.add(headG);
-  const HR = 0.62;
+  const HR = 0.58;
   const head = new THREE.Mesh(sphere, skin);
-  head.scale.set(HR * 1.04, HR * 0.97, HR);
+  head.scale.set(HR * 1.2, HR * 0.94, HR * 1.02);
   head.castShadow = true;
   headG.add(head);
-  const iris = r.iris || '#6a4026';
-  if (!riderFaceCache.has(iris)) riderFaceCache.set(iris, chibiRiderFaceTexture(iris));
-  const face = decal(riderFaceCache.get(iris), 2.0, Math.PI * 0.36, Math.PI * 0.82);
+  kawaiiFace = kawaiiFace || kawaiiFaceTexture();
+  const face = decal(kawaiiFace, 2.0, Math.PI * 0.4, Math.PI * 0.74);
   face.scale.copy(head.scale);
   headG.add(face);
-  // tóc: phủ đỉnh và gáy, mái lòa xòa phía trước
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(HR * 1.06, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), hairM);
-  hairCap.position.set(0, 0.02, -0.02);
-  headG.add(hairCap);
-  const backHair = new THREE.Mesh(new THREE.SphereGeometry(HR * 1.05, 20, 12, Math.PI, Math.PI, Math.PI * 0.2, Math.PI * 0.55), hairM);
-  backHair.position.set(0, 0.0, -0.02);
-  headG.add(backHair);
-  for (const [x, rz] of [[-0.3, 0.5], [-0.1, 0.15], [0.12, -0.15], [0.32, -0.5]]) {
-    const b = new THREE.Mesh(sphereLo, hairM);
-    b.scale.set(0.15, 0.09, 0.07);
-    b.position.set(x * 0.95, HR * 0.3, HR * 0.9 - Math.abs(x) * 0.25);
-    b.rotation.set(-0.3, 0, rz);
-    headG.add(b);
-  }
   if (r.hat === 'nonla') {
-    const hatM = cel({ color: 0xf6e4a6, side: THREE.DoubleSide });
-    const hat = new THREE.Mesh(new THREE.ConeGeometry(1.0, 0.5, 28, 1, true), hatM);
+    // nón lá tròn trịa màu kem
+    const nl = cel({ color: '#f8e8b0', side: THREE.DoubleSide });
+    const hat = new THREE.Mesh(new THREE.ConeGeometry(1.02, 0.46, 28, 1, true), nl);
     hat.position.y = HR * 0.86;
     hat.castShadow = true;
     headG.add(hat);
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.04, 4, 24), cel({ color: r.shirt }));
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.045, 6, 28), hatM);
     band.rotation.x = Math.PI / 2;
-    band.position.y = HR * 0.8;
+    band.position.y = HR * 0.66;
     headG.add(band);
   } else {
-    // mũ bảo hiểm tròn như nửa quả trứng, có sọc và kính
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(HR * 1.12, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.46), helm);
-    helmet.position.y = 0.06;
-    helmet.castShadow = true;
-    headG.add(helmet);
-    const stripe = new THREE.Mesh(new THREE.TorusGeometry(HR * 1.08, 0.04, 6, 24, Math.PI), white);
-    stripe.rotation.set(0, Math.PI / 2, 0);
-    stripe.position.y = 0.09;
-    headG.add(stripe);
-    const lens = cel({ color: 0x9fe0ff });
-    for (const s of [-1, 1]) {
-      const l = new THREE.Mesh(sphereLo, lens);
-      l.scale.set(0.13, 0.1, 0.06);
-      l.position.set(s * 0.19, HR * 0.86, HR * 0.6);
-      l.rotation.x = -0.9;
-      headG.add(l);
-    }
+    // mũ len tròn ôm đầu, viền cuộn, có món trang trí riêng trên đỉnh
+    const beanie = new THREE.Mesh(new THREE.SphereGeometry(1, 26, 14, 0, Math.PI * 2, 0, Math.PI * 0.34), hatM);
+    beanie.scale.set(HR * 1.25, HR * 1.0, HR * 1.07);
+    beanie.position.y = 0.02;
+    beanie.castShadow = true;
+    headG.add(beanie);
+    const roll = new THREE.Mesh(new THREE.TorusGeometry(1, 0.11, 8, 32), hatTrim);
+    roll.rotation.x = Math.PI / 2;
+    roll.scale.set(HR * 1.08, HR * 0.94, 1);
+    roll.position.y = HR * 0.48;
+    headG.add(roll);
+    let h = 2166136261;
+    for (const ch of r.name || '') { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+    h = (h * 131) >>> 0;
+    const tp = topper(TOPPERS[(h >>> 3) % TOPPERS.length], hatTrim);
+    tp.position.y = HR * 0.94;
+    headG.add(tp);
   }
-  // tay ngắn tròn
+  // tay tròn ngắn, găng trắng
   const arms = [];
   for (const s of [-1, 1]) {
     const a = new THREE.Group();
-    a.position.set(s * 0.24, 0.5, 0.06);
+    a.position.set(s * 0.24, 0.44, 0.06);
     g.add(a);
-    const up = new THREE.Mesh(cap(0.075, 0.14), shirt);
-    up.position.set(0, -0.06, 0.1);
-    up.rotation.x = 1.1;
-    up.castShadow = true;
+    const up = new THREE.Mesh(sphereLo, shirt);
+    up.scale.set(0.09, 0.09, 0.14);
+    up.position.set(0, -0.04, 0.1);
     a.add(up);
     const hand = new THREE.Mesh(sphereLo, white);
     hand.scale.setScalar(0.1);
-    hand.position.set(-s * 0.03, -0.12, 0.24);
+    hand.position.set(-s * 0.02, -0.08, 0.24);
     a.add(hand);
     arms.push(a);
   }
-  // chân ngắn
+  // chân tròn ngắn
   const legs = [];
   for (const s of [-1, 1]) {
     const l = new THREE.Group();
-    l.position.set(s * 0.22, 0.17, 0.05);
-    l.rotation.z = s * 0.5;
+    l.position.set(s * 0.17, 0.14, 0.08);
     g.add(l);
-    const th = new THREE.Mesh(cap(0.085, 0.1), pants);
-    th.position.set(s * 0.06, -0.06, 0.08);
-    th.rotation.x = 1.25;
+    const th = new THREE.Mesh(sphereLo, pants);
+    th.scale.set(0.1, 0.09, 0.14);
+    th.position.set(s * 0.03, -0.02, 0.08);
     l.add(th);
-    const sh = new THREE.Mesh(sphereLo, boot);
-    sh.scale.set(0.11, 0.1, 0.14);
-    sh.position.set(s * 0.1, -0.2, 0.18);
+    const sh = new THREE.Mesh(sphereLo, shoe);
+    sh.scale.set(0.11, 0.09, 0.13);
+    sh.position.set(s * 0.05, -0.12, 0.2);
     l.add(sh);
     legs.push(l);
   }
